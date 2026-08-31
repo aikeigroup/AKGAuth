@@ -38,6 +38,27 @@ public class RateLimiter {
         this.plugin = plugin;
     }
 
+    // --- Config hooks (bisa di-override utk unit test) ---
+    protected int maxFailures() {
+        return plugin.getAkgauthConfig().getRateLimitMaxFailures();
+    }
+
+    protected int delayBaseSeconds() {
+        return plugin.getAkgauthConfig().getRateLimitDelayBaseSeconds();
+    }
+
+    protected int lockoutMinutes() {
+        return plugin.getAkgauthConfig().getRateLimitLockoutMinutes();
+    }
+
+    protected int attackThreshold() {
+        return plugin.getAkgauthConfig().getAttackThreshold();
+    }
+
+    protected int attackWindowMinutes() {
+        return plugin.getAkgauthConfig().getAttackWindowMinutes();
+    }
+
     private String key(UUID uuid, String ip) {
         return uuid + "|" + ip;
     }
@@ -55,7 +76,7 @@ public class RateLimiter {
         // delay progresif setelah kegagalan 1..3
         int f = a.failures();
         if (f >= 1 && f <= 3) {
-            long base = plugin.getAkgauthConfig().getRateLimitDelayBaseSeconds() * 1000L;
+            long base = delayBaseSeconds() * 1000L;
             long delay = base * (long) Math.pow(3, f - 1); // 1s, 3s, 9s
             long elapsed = now - a.lastAttemptAt();
             if (elapsed < delay) {
@@ -69,10 +90,10 @@ public class RateLimiter {
         String k = key(uuid, ip);
         long now = System.currentTimeMillis();
         Attempt a = attempts.computeIfAbsent(k, x -> new Attempt(0, now, 0));
-        int max = plugin.getAkgauthConfig().getRateLimitMaxFailures();
+        int max = maxFailures();
         int newFailures = a.failures() + 1;
         if (newFailures >= max) {
-            long lockoutMs = plugin.getAkgauthConfig().getRateLimitLockoutMinutes() * 60_000L;
+            long lockoutMs = lockoutMinutes() * 60_000L;
             attempts.put(k, new Attempt(0, now, now + lockoutMs));
             recordLockout(uuid, now);
         } else {
@@ -93,7 +114,7 @@ public class RateLimiter {
             return n;
         });
         // pertahankan hanya window menit terakhir
-        long windowMs = plugin.getAkgauthConfig().getAttackWindowMinutes() * 60_000L;
+        long windowMs = attackWindowMinutes() * 60_000L;
         int keep = 0;
         for (long t : arr) {
             if (now - t <= windowMs) keep++;
@@ -111,7 +132,7 @@ public class RateLimiter {
      */
     public boolean isUnderAttack(UUID uuid) {
         long[] arr = lockoutHistory.getOrDefault(uuid, new long[0]);
-        return arr.length >= plugin.getAkgauthConfig().getAttackThreshold();
+        return arr.length >= attackThreshold();
     }
 
     public long getLockedMinutesRemaining(UUID uuid, String ip) {

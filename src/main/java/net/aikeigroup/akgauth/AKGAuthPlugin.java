@@ -41,6 +41,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private FormUI formUI;
     private net.aikeigroup.akgauth.ui.AnvilUI anvilUI;
     private AuthCommands authCommands;
+    private net.aikeigroup.akgauth.dashboard.DashboardServer dashboard;
 
     @Override
     public void onEnable() {
@@ -91,8 +92,32 @@ public final class AKGAuthPlugin extends JavaPlugin {
             authCommands.register();
             new AdminCommands(this).register();
 
+            // 8b. Public API via ServicesManager (PRD 5.9)
+            getServer().getServicesManager().register(
+                    net.aikeigroup.akgauth.api.AuthAPI.class,
+                    new net.aikeigroup.akgauth.api.AuthAPI(this),
+                    this,
+                    org.bukkit.plugin.ServicePriority.Normal);
+
+            // 8c. PlaceholderAPI expansion (soft)
+            try {
+                if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+                    new net.aikeigroup.akgauth.integration.placeholderapi.AkgauthExpansion(this).register();
+                    getLogger().info("PlaceholderAPI expansion terdaftar (%akgauth_*%).");
+                }
+            } catch (Throwable t) {
+                getLogger().info("PlaceholderAPI tidak tersedia — expansion dilewati (soft).");
+            }
+
+            // 8d. Dashboard REST opsional (default nonaktif — PRD 5.7)
+            dashboard = new net.aikeigroup.akgauth.dashboard.DashboardServer(this);
+            dashboard.tryStart();
+
             // 9. Listeners
             getServer().getPluginManager().registerEvents(new net.aikeigroup.akgauth.listeners.PlayerListener(this), this);
+
+            // 10. Periodic cleanup
+            startCleanupTask();
 
             getLogger().info("AKGAuth siap dalam " + (System.currentTimeMillis() - start) + " ms. " +
                     "Premium mode: " + config.getPremiumMode() + ", DB: " + config.getDatabaseType() +
@@ -105,10 +130,24 @@ public final class AKGAuthPlugin extends JavaPlugin {
         }
     }
 
+    private void startCleanupTask() {
+        // Bersihkan rate-limit basi, sesi kedaluwarsa, state anti-bot setiap 10 menit
+        getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
+            try {
+                rateLimiter.cleanup();
+                antiBot.cleanup();
+                new net.aikeigroup.akgauth.database.SessionDAO(this).deleteExpired();
+                uiManager.cleanup();
+            } catch (Throwable ignored) {
+            }
+        }, 20L * 60 * 10, 20L * 60 * 10);
+    }
+
     @Override
     public void onDisable() {
         if (database != null) database.shutdown();
         if (premiumDetection != null) premiumDetection.shutdown();
+        if (dashboard != null) dashboard.stop();
     }
 
     public void reloadAll() {

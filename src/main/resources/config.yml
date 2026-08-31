@@ -152,3 +152,14 @@ dialogs:
 webhook:
   enabled: false
   url: ''
+
+# ------------------------------------------------------------
+# dashboard — REST API internal (PRD 5.7, NONAKTIF default demi keamanan)
+#   Hanya bind ke 127.0.0.1 (localhost). Jika diaktifkan, wajib set token
+#   dan akses lewat header X-Auth-Token.
+#   Endpoint: GET /health , GET /status?uuid=<uuid>
+# ------------------------------------------------------------
+dashboard:
+  enabled: false
+  port: 8234
+  token: ''
