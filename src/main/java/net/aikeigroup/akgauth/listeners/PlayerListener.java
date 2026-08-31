@@ -174,10 +174,17 @@ public class PlayerListener implements Listener {
 
     private boolean trySessionAutoLogin(Player player) {
         if (!plugin.getAkgauthConfig().isSessionsEnabled()) return false;
-        // Per PRD 13.4/13.5: auto-login hanya jika IP cocok dengan sesi tersimpan
-        boolean ok = plugin.getAuthManager().validateSession(player.getUniqueId(), ipOf(player));
+        UUID uuid = player.getUniqueId();
+        String ip = ipOf(player);
+        // PRD 13.4/13.5: auto-login hanya jika IP cocok dengan sesi tersimpan,
+        // dan TIDAK jika ada sesi aktif lain dari IP berbeda (anomali -> verifikasi penuh).
+        if (plugin.getAuthManager().isAnomalousLogin(uuid, ip)) {
+            plugin.getLang().send(player, "sessions.anomaly");
+            return false;
+        }
+        boolean ok = plugin.getAuthManager().validateSession(uuid, ip);
         if (ok) {
-            plugin.getAuthManager().markAuthenticated(player.getUniqueId());
+            plugin.getAuthManager().markAuthenticated(uuid);
             return true;
         }
         return false;

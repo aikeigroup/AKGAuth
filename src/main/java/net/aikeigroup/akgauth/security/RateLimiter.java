@@ -32,6 +32,7 @@ public class RateLimiter {
 
     private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
     private final Map<UUID, long[]> lockoutHistory = new ConcurrentHashMap<>(); // uuid -> timestamps lockout
+    private final Map<UUID, String> pendingCaptcha = new ConcurrentHashMap<>(); // uuid -> expected answer
 
     public RateLimiter(AKGAuthPlugin plugin) {
         this.plugin = plugin;
@@ -118,6 +119,41 @@ public class RateLimiter {
         if (a == null) return 0;
         long remain = a.lockedUntil() - System.currentTimeMillis();
         return remain > 0 ? Math.max(1, remain / 60_000 + 1) : 0;
+    }
+
+    // ---------- Tantangan pasca-lockout (PRD 13.2) ----------
+
+    /**
+     * Hasilkan tantangan angka acak (mis. "7241") yang harus diketik pemain
+     * sebelum boleh mencoba login lagi setelah lockout.
+     */
+    public String issueCaptcha(UUID uuid) {
+        String code = String.valueOf(1000 + (int) (Math.random() * 9000));
+        pendingCaptcha.put(uuid, code);
+        return code;
+    }
+
+    /**
+     * Verifikasi jawaban tantangan; jika benar, hapus lockout untuk semua IP akun ini.
+     */
+    public boolean verifyCaptcha(UUID uuid, String answer) {
+        String expected = pendingCaptcha.get(uuid);
+        if (expected == null) return false;
+        if (expected.equals(answer.trim())) {
+            pendingCaptcha.remove(uuid);
+            // reset semua lockout akun ini
+            attempts.entrySet().removeIf(e -> e.getKey().startsWith(uuid + "|"));
+            return true;
+        }
+        return false;
+    }
+
+    public boolean hasPendingCaptcha(UUID uuid) {
+        return pendingCaptcha.containsKey(uuid);
+    }
+
+    public String getPendingCaptcha(UUID uuid) {
+        return pendingCaptcha.get(uuid);
     }
 
     // cleanup rutin

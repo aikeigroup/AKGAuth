@@ -32,6 +32,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private RateLimiter rateLimiter;
     private AntiBot antiBot;
     private TwoFactorAuth twoFactorAuth;
+    private net.aikeigroup.akgauth.security.WebhookNotifier webhookNotifier;
     private LuckPermsHook luckPermsHook;
     private PremiumDetection premiumDetection;
     private net.aikeigroup.akgauth.integration.floodgate.FloodgateHook floodgateHook;
@@ -64,6 +65,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
             rateLimiter = new RateLimiter(this);
             antiBot = new AntiBot(this);
             twoFactorAuth = new TwoFactorAuth(this);
+            webhookNotifier = new net.aikeigroup.akgauth.security.WebhookNotifier(this);
 
             // 5. Core auth
             authManager = new AuthManager(this);
@@ -149,6 +151,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public TwoFactorAuth getTwoFactorAuth() {
         return twoFactorAuth;
+    }
+
+    public net.aikeigroup.akgauth.security.WebhookNotifier getWebhookNotifier() {
+        return webhookNotifier;
     }
 
     public LuckPermsHook getLuckPermsHook() {

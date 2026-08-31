@@ -143,6 +143,21 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "login.not-registered");
             return true;
         }
+
+        // Tantangan pasca-lockout (PRD 13.2): jika ada captcha pending, verifikasi dulu
+        if (plugin.getRateLimiter().hasPendingCaptcha(uuid)) {
+            if (args.length < 1) {
+                lang.send(player, "register.captcha", "code", plugin.getRateLimiter().getPendingCaptcha(uuid));
+                return true;
+            }
+            if (!plugin.getRateLimiter().verifyCaptcha(uuid, args[0])) {
+                lang.send(player, "register.captcha-wrong");
+                return true;
+            }
+            lang.send(player, "login.usage");
+            return true;
+        }
+
         if (args.length < 1) {
             lang.send(player, "login.usage");
             return true;
@@ -158,6 +173,9 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             }
             case WRONG_PASSWORD -> {
                 if (plugin.getRateLimiter().check(uuid, ipOf(player)) < 0) {
+                    // terbitkan tantangan angka acak setelah lockout
+                    String code = plugin.getRateLimiter().issueCaptcha(uuid);
+                    lang.send(player, "register.captcha", "code", code);
                     long mins = plugin.getRateLimiter().getLockedMinutesRemaining(uuid, ipOf(player));
                     lang.send(player, "login.locked", "minutes", String.valueOf(mins));
                 } else {
@@ -166,6 +184,8 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             }
             case NOT_REGISTERED -> lang.send(player, "login.not-registered");
             case LOCKED -> {
+                String code = plugin.getRateLimiter().issueCaptcha(uuid);
+                lang.send(player, "register.captcha", "code", code);
                 long mins = plugin.getRateLimiter().getLockedMinutesRemaining(uuid, ipOf(player));
                 lang.send(player, "login.locked", "minutes", String.valueOf(mins));
             }

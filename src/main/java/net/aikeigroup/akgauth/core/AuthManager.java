@@ -157,6 +157,10 @@ public class AuthManager {
             if (!hasher.verify(password, row.passwordHash())) {
                 plugin.getRateLimiter().recordFailure(uuid, ip);
                 logDAO.insert(uuid, username, ip, System.currentTimeMillis(), "FAIL", device);
+                // PRD 13.2: notifikasi saat akun berulang kali di-lockout (under attack)
+                if (plugin.getRateLimiter().isUnderAttack(uuid)) {
+                    plugin.getWebhookNotifier().notifyUnderAttack(uuid, username, ip);
+                }
                 return AuthResult.WRONG_PASSWORD;
             }
 
@@ -179,6 +183,9 @@ public class AuthManager {
             if (!sessionOk) {
                 return AuthResult.ERROR; // deny-new policy
             }
+
+            // PRD 13.4 single-session: kick-old -> kick pemain yang masih online
+            enforceSingleSession(uuid, ip);
 
             logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
             authenticated.put(uuid, true);
@@ -270,6 +277,40 @@ public class AuthManager {
     }
 
     // ---------- Sesi ----------
+
+    /**
+     * PRD 13.4: kebijakan single-session (kick-old).
+     * Begitu ada login baru sukses untuk UUID yang sama, sesi lama di-kick.
+     * (deny-new & allow-multi ditangani di SessionManager.createSession.)
+     */
+    private void enforceSingleSession(UUID uuid, String newIp) {
+        String policy = plugin.getAkgauthConfig().getSingleSessionPolicy();
+        if (!policy.equals("kick-old")) return;
+        org.bukkit.entity.Player online = plugin.getServer().getPlayer(uuid);
+        if (online != null && online.isOnline()) {
+            plugin.getServer().getScheduler().runTask(plugin, () ->
+                    online.kick(plugin.getLang().msg("sessions.kick-old")));
+        }
+    }
+
+    /**
+     * PRD 13.4: deteksi anomali — sesi baru dari IP sangat berbeda dengan histori
+     * login terakhir yang masih aktif -> paksa verifikasi ulang penuh.
+     * (Implementasi sederhana: jika ada sesi aktif dengan IP berbeda, auto-login
+     * via remember-me untuk IP baru tidak diizinkan — sudah dijamin validateSession
+     * yang mencocokkan IP. Di sini kita tandai saja untuk audit.)
+     */
+    public boolean isAnomalousLogin(UUID uuid, String newIp) {
+        try {
+            for (SessionDAO.SessionRow s : plugin.getSessionManager().getSessions(uuid)) {
+                if (s.expiresAt() > System.currentTimeMillis() && !s.ip().equals(newIp)) {
+                    return true;
+                }
+            }
+        } catch (SQLException ignored) {
+        }
+        return false;
+    }
 
     /**
      * Validasi "remember me" — wajib IP cocok (PRD 13.4 & 13.5).
