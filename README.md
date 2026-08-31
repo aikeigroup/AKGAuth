@@ -89,6 +89,15 @@ Database AKGAuth **selalu terpisah** dari LuckPerms: koneksi HikariCP sendiri, p
 /authadmin reload
 ```
 
+## Dashboard REST (opsional, default NONAKTIF)
+
+Aktifkan di `config.yml` (`dashboard.enabled: true`, set `token`). Hanya bind ke `127.0.0.1`.
+
+```
+GET /health                      -> {"status":"ok"}
+GET /status?uuid=<uuid>          -> status auth pemain (header: X-Auth-Token)
+```
+
 ## API Developer
 
 ```java
@@ -153,3 +162,7 @@ Dependency runtime di-shade ke `net.aikeigroup.akgauth.libs.*` agar tidak bentro
 ## Lisensi
 
 MIT — lihat [LICENSE](LICENSE).
+
+## Changelog
+
+Lihat [CHANGELOG.md](CHANGELOG.md) untuk riwayat per fase.
