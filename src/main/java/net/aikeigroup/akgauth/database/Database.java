@@ -27,6 +27,11 @@ public class Database {
     public void init() throws SQLException {
         Config c = plugin.getAkgauthConfig();
         prefix = c.getTablePrefix();
+        // KEAMANAN: prefix tabel disisipkan ke SQL DDL. Hanya izinkan karakter
+        // identifier aman; selain itu tolak start agar tidak terjadi injeksi.
+        if (prefix == null || !prefix.matches("[A-Za-z0-9_]*")) {
+            throw new SQLException("table-prefix tidak valid (hanya A-Za-z0-9_): '" + prefix + "'");
+        }
         String type = c.getDatabaseType();
 
         HikariConfig hc = new HikariConfig();

@@ -352,16 +352,14 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             return true;
         }
         // verifikasi ulang manual (async HTTP, lalu kembali ke main thread)
+        // KEAMANAN: hasil cek nama via Mojang API (trust) TIDAK membuktikan pemilik akun,
+        // jadi TIDAK pernah auto-login dari sini. Hanya memperbarui label status premium.
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             boolean premium = plugin.getPremiumDetection().isPremiumName(player.getName());
             plugin.getPremiumDetection().cacheResult(player.getUniqueId(), premium);
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 plugin.getAuthManager().setPremiumStatus(player.getUniqueId(), premium);
                 lang.send(player, "premium.confirm-success", "status", premium ? "premium" : "cracked");
-                if (premium && !plugin.getAuthManager().isAuthenticated(player.getUniqueId())) {
-                    plugin.getAuthManager().autoLoginPremium(player.getUniqueId(), player.getName(),
-                            ipOf(player), "java");
-                }
             });
         });
         return true;
@@ -420,6 +418,12 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
     private boolean sessions(Player player, String[] args) {
         Lang lang = plugin.getLang();
         UUID uuid = player.getUniqueId();
+        // KEAMANAN: daftar sesi berisi IP; hanya untuk pemain yang sudah
+        // terautentikasi (mencegah bocor info sebelum login).
+        if (!plugin.getAuthManager().isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
         try {
             var sessions = plugin.getSessionManager().getSessions(uuid);
             if (sessions.isEmpty()) {

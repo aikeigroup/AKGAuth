@@ -31,6 +31,7 @@ public class PremiumDetection {
     private final ConcurrentHashMap<UUID, Boolean> verifiedCache = new ConcurrentHashMap<>();
     private boolean packetEventsActive = false;
     private boolean packetListenerRegistered = false;
+    private boolean packetModeWarned = false;
     private PacketEventsLoginListener loginListener;
 
     public PremiumDetection(AKGAuthPlugin plugin) {
@@ -53,21 +54,21 @@ public class PremiumDetection {
     }
 
     /**
-     * Daftarkan listener packet (hanya saat mode packet & PacketEvents tersedia).
+     * Daftarkan listener packet.
+     *
+     * PENTING (keamanan): implementasi handshake ENCRYPTION_REQUEST saat ini BELUM
+     * lengkap — membatalkan LOGIN_START tanpa melanjutkan alur login akan
+     * menggantung koneksi client. Karena itu mode packet TIDAK didaftarkan sama
+     * sekali; mode efektif selalu trust. Kelas PacketEventsLoginListener dibiarkan
+     * ada untuk pengembangan, tapi tidak pernah diregistrasi di runtime.
      */
     public void registerPacketListener() {
-        if (!packetEventsActive || !plugin.getAkgauthConfig().getPremiumMode().equals("packet")) return;
-        try {
-            Class.forName("io.github.retrooper.packetevents.event.PacketListenerAbstract");
-            loginListener = new PacketEventsLoginListener(plugin, this);
-            com.github.retrooper.packetevents.PacketEvents.getAPI().getEventManager().registerListener(loginListener);
-            packetListenerRegistered = true;
-            plugin.getLogger().warning("PacketEvents listener login aktif (ENCRYPTION_REQUEST handshake). "
-                    + "CATATAN: mode packet masih eksperimental — uji di server test dulu.");
-        } catch (Throwable t) {
-            packetListenerRegistered = false;
-            plugin.getLogger().warning("Gagal mendaftarkan PacketEvents listener — fallback ke mode trust: " + t.getMessage());
+        if (!packetEventsActive) {
+            plugin.getLogger().info("PacketEvents terdeteksi, tapi mode packet dinonaktifkan: "
+                    + "handshake premium kriptografis belum stabil dan bisa menggantung login. "
+                    + "Gunakan mode trust (default).");
         }
+        packetListenerRegistered = false;
     }
 
     public void reload() {
@@ -91,11 +92,13 @@ public class PremiumDetection {
 
     public String getEffectiveMode() {
         String mode = plugin.getAkgauthConfig().getPremiumMode();
-        // Mode packet HANYA efektif jika PacketEvents terpasang DAN listener
-        // berhasil didaftarkan. Jika tidak, fallback ke trust (aman).
-        if (mode.equals("packet") && !packetListenerRegistered) {
-            if (packetEventsActive) {
-                plugin.getLogger().warning("Mode packet diminta tapi listener belum terdaftar — fallback ke trust.");
+        // Mode packet TIDAK PERNAH efektif (handshake belum stabil / menggantung login).
+        // Selalu fallback ke trust. Lihat registerPacketListener().
+        if (mode.equals("packet")) {
+            if (!packetModeWarned) {
+                packetModeWarned = true;
+                plugin.getLogger().warning("premium-detection.mode di-set 'packet' tapi mode ini dinonaktifkan "
+                        + "(handshake belum stabil). Memakai 'trust'.");
             }
             return "trust";
         }

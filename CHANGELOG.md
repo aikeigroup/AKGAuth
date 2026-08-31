@@ -1,5 +1,37 @@
 # Changelog AKGAuth
 
+## v1.0.4 (2026-08-31) — Audit keamanan menyeluruh (pass 1-4)
+
+Audit ulang baris-per-baris seluruh kode; semua temuan diperbaiki:
+
+KRITIS:
+- Mode `packet` (premium kriptografis) DINONAKTIFKAN total — handshake
+  ENCRYPTION_REQUEST belum stabil dan bisa menggantung login. Mode efektif
+  selalu `trust` (default), dengan peringatan sekali saat config minta packet.
+- `/premium confirm` tidak lagi auto-login — hasil cek nama via Mojang API
+  (trust) bukan bukti kepemilikan akun (anti impersonasi).
+- Migrasi: hash `$SHA$` AuthMe TIDAK lagi salah dikira bcrypt; verifikasi
+  legacy AuthMe SHA/SHA256/MD5 didukung; format tak dikenal gagal aman
+  (wajib reset password, tidak ada bypass login).
+- `findByUsername` memakai record terbaru (LAST_LOGIN DESC) — mencegah
+  reset password akun yang salah saat username duplikat historis.
+- Prefix tabel divalidasi `[A-Za-z0-9_]+` sebelum dipakai di SQL DDL.
+- `verifyCaptcha` benar-benar melepas lockout akun-wide + per-IP.
+- Whitelist command saat freeze memakai exact-match (cegah `/loginfake`).
+
+SERIUS:
+- Freeze total: blokir lompat (Y), consume, bucket, bed, shear, fish,
+  vehicle damage; hapus handler vehicle collision yang salah.
+- Anvil UI auth dilacak per-UUID (bukan window 5 detik) — pemain lambat
+  mengetik tidak terkunci; anvil dunia tetap diblokir.
+- `/sessions` wajib sudah login (cegah bocor daftar IP).
+- FormUI: null-check method refleksi (cegah NPE saat Cumulus 2.x).
+- Dashboard: `/health` juga butuh token; executor fixed (2 thread).
+- `register()` sinkron di-private (cegah callEvent dari thread async);
+  `autoLoginPremium` guard main thread.
+- Log warning mode packet hanya sekali (anti log-spam).
+- Pesan admin `resetpassword`/`unregister` diperbaiki.
+
 ## v1.0.3 (2026-08-31) — Freeze visual (blindness + hide), anti drop item, audit lanjutan
 
 Fitur baru (sesuai permintaan & praktik standar plugin auth):

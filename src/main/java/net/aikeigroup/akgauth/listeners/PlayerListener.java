@@ -275,7 +275,9 @@ public class PlayerListener implements Listener {
     public void onMove(PlayerMoveEvent event) {
         Player p = event.getPlayer();
         if (!isFrozen(p)) return;
+        // Blokir perubahan posisi apa pun (termasuk lompat / Y) — freeze total.
         if (event.getFrom().getX() != event.getTo().getX()
+                || event.getFrom().getY() != event.getTo().getY()
                 || event.getFrom().getZ() != event.getTo().getZ()) {
             event.setCancelled(true);
         }
@@ -286,6 +288,42 @@ public class PlayerListener implements Listener {
         if (isFrozen(event.getPlayer())) {
             event.setCancelled(true);
         }
+    }
+
+    // Interaksi lain yang harus diblokir saat freeze (PRD 5.4 "freeze total"):
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onConsume(org.bukkit.event.player.PlayerItemConsumeEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBucket(org.bukkit.event.player.PlayerBucketEmptyEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBucketFill(org.bukkit.event.player.PlayerBucketFillEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBed(org.bukkit.event.player.PlayerBedEnterEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onVehicle(org.bukkit.event.vehicle.VehicleDamageEvent event) {
+        if (event.getAttacker() instanceof Player p && isFrozen(p)) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onShear(org.bukkit.event.player.PlayerShearEntityEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onFish(org.bukkit.event.player.PlayerFishEvent event) {
+        if (isFrozen(event.getPlayer())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -365,9 +403,9 @@ public class PlayerListener implements Listener {
         if (!(event.getPlayer() instanceof Player p)) return;
         if (!isFrozen(p)) return;
         // Saat freeze, blokir SEMUA inventory. Satu-satunya pengecualian: AnvilUI
-        // yang dibuka plugin (ditelusuri via UIManager.wasPromptedRecently) —
+        // yang dibuka plugin (ditelusuri via UIManager.isAuthUiActive) —
         // anvil biasa di dunia tetap diblokir.
-        if (plugin.getUiManager().wasPromptedRecently(p.getUniqueId())
+        if (plugin.getUiManager().isAuthUiActive(p.getUniqueId())
                 && event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ANVIL
                 && plugin.getAkgauthConfig().getJavaUI().equals("anvil")) {
             return;
@@ -379,9 +417,16 @@ public class PlayerListener implements Listener {
     public void onCommand(PlayerCommandPreprocessEvent event) {
         if (!isFrozen(event.getPlayer())) return;
         String cmd = event.getMessage().toLowerCase();
-        if (cmd.startsWith("/login") || cmd.startsWith("/register")
-                || cmd.startsWith("/2fa") || cmd.startsWith("/changepassword")
-                || cmd.startsWith("/authlink") || cmd.startsWith("/sessions")) {
+        // Ambil nama perintah pertama (sebelum spasi). Exact match — cegah
+        // /loginfake atau /login:sub lolos whitelist.
+        String first = cmd.startsWith("/") ? cmd.substring(1) : cmd;
+        int space = first.indexOf(' ');
+        if (space >= 0) first = first.substring(0, space);
+        // Hapus trailing slash ganda / variasi
+        while (first.startsWith("/")) first = first.substring(1);
+        if (first.equals("login") || first.equals("register")
+                || first.equals("2fa") || first.equals("changepassword")
+                || first.equals("authlink") || first.equals("sessions")) {
             return; // diizinkan saat freeze
         }
         event.setCancelled(true);

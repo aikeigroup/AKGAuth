@@ -126,21 +126,28 @@ public class MigrationTool {
     }
 
     /**
-     * Normalisasi hash lama ke format yang bisa diverifikasi PasswordHasher:
-     * AuthMe SHA256 (salt$hash) tetap disimpan apa adanya (verifikasi fallback),
-     * hash BCrypt polos sudah didukung langsung.
+     * Normalisasi hash lama ke format yang bisa diverifikasi PasswordHasher.
+     * Hanya string yang BENAR-BENAR bcrypt (format $2a$/$2b$/$2y$ + salt 22 char)
+     * yang dibungkus {bcrypt}. Hash lain (AuthMe $SHA$salt$hash, nLogin MD5, dll.)
+     * disimpan sebagai {legacy} — TIDAK boleh salah dikira bcrypt, karena verifikasi
+     * bcrypt akan gagal dan pemain migrasi tidak bisa login.
      */
     private String normalizeHash(String legacyHash) {
         if (legacyHash == null) return null;
         String h = legacyHash.trim();
-        // AuthMe: salt$hash (SHA256) atau $2a$... (bcrypt)
-        if (h.startsWith("$2a$") || h.startsWith("$2b$") || h.startsWith("$2y$")) {
-            return "{bcrypt}" + h;
-        }
-        // nLogin/JPremium kadang menyimpan bcrypt polos
-        if (h.contains("$") && h.length() >= 20) {
+        if (isBcrypt(h)) {
             return "{bcrypt}" + h;
         }
         return "{legacy}" + h;
+    }
+
+    private boolean isBcrypt(String hash) {
+        // Format bcrypt: $2a$|$2b$|$2y$ + cost(2 digit) + $ + 22 salt + 31 hash
+        if (!(hash.startsWith("$2a$") || hash.startsWith("$2b$") || hash.startsWith("$2y$"))) return false;
+        String[] parts = hash.split("\\$");
+        if (parts.length < 4) return false;
+        String saltPart = parts[3];
+        // salt = 22 karakter base64; hash penuh harus >= 59 karakter total
+        return saltPart.length() == 22 && hash.length() >= 59;
     }
 }

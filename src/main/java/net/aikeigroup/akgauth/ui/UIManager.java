@@ -4,6 +4,7 @@ import net.aikeigroup.akgauth.AKGAuthPlugin;
 import net.aikeigroup.akgauth.core.Lang;
 import org.bukkit.entity.Player;
 
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -11,19 +12,21 @@ import java.util.concurrent.ConcurrentHashMap;
  * Mengatur UI login/register:
  *  - Java Edition: Paper Dialog API (native) -> fallback Anvil GUI -> fallback chat
  *  - Bedrock: Form API (Cumulus via Geyser/Floodgate)
+ *
+ * Melacak pemain yang sedang dalam sesi UI auth (mis. Anvil) agar listener
+ * tahu inventory anvil mana yang merupakan UI auth vs anvil dunia.
  */
 public class UIManager {
 
     private final AKGAuthPlugin plugin;
-    private final ConcurrentHashMap<UUID, Long> lastPrompt = new ConcurrentHashMap<>();
+    private final Set<UUID> authUiActive = ConcurrentHashMap.newKeySet();
 
     public UIManager(AKGAuthPlugin plugin) {
         this.plugin = plugin;
     }
 
     public void showAuthPrompt(Player player, boolean mustRegister, boolean isBedrock) {
-        Lang lang = plugin.getLang();
-        lastPrompt.put(player.getUniqueId(), System.currentTimeMillis());
+        authUiActive.add(player.getUniqueId());
 
         if (isBedrock) {
             plugin.getFormUI().showLoginForm(player, mustRegister);
@@ -36,26 +39,28 @@ public class UIManager {
             } else {
                 // fallback chat
                 if (mustRegister) {
-                    player.sendMessage(lang.prefixed("freeze.register-prompt"));
+                    player.sendMessage(plugin.getLang().prefixed("freeze.register-prompt"));
                 } else {
-                    player.sendMessage(lang.prefixed("freeze.login-prompt"));
+                    player.sendMessage(plugin.getLang().prefixed("freeze.login-prompt"));
                 }
             }
         }
     }
 
     public void close(Player player) {
-        lastPrompt.remove(player.getUniqueId());
+        authUiActive.remove(player.getUniqueId());
         plugin.getDialogUI().close(player);
         player.closeInventory();
     }
 
-    public boolean wasPromptedRecently(UUID uuid) {
-        Long t = lastPrompt.get(uuid);
-        return t != null && System.currentTimeMillis() - t < 5000;
+    /**
+     * true jika pemain sedang dalam sesi UI auth (Anvil UI yang dibuka plugin).
+     */
+    public boolean isAuthUiActive(UUID uuid) {
+        return authUiActive.contains(uuid);
     }
 
     public void cleanup() {
-        lastPrompt.clear();
+        authUiActive.clear();
     }
 }

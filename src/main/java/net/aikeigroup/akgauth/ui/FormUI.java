@@ -65,7 +65,7 @@ public class FormUI {
             Object builder = builderMethod.invoke(null);
 
             Method titleMethod = findMethod(builder.getClass(), "title", String.class);
-            titleMethod.invoke(builder, title);
+            if (titleMethod != null) titleMethod.invoke(builder, title);
             Method contentMethod = findMethod(builder.getClass(), "content", String.class);
             if (contentMethod != null) contentMethod.invoke(builder, content);
             Method inputMethod = findMethod(builder.getClass(), "input", String.class, String.class);

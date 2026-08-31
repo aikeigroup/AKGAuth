@@ -108,7 +108,7 @@ public class AdminCommands implements CommandExecutor, TabCompleter {
         try {
             Optional<PlayerDAO.PlayerRow> row = plugin.getAuthManager().getPlayerDAO().findByUsername(args[1]);
             if (row.isEmpty()) {
-                lang.sendRaw(sender, "authadmin.unregister", "player", args[1]);
+                lang.sendRaw(sender, "authadmin.resetpassword", "player", args[1]);
                 return true;
             }
             plugin.getAuthManager().getPlayerDAO().updatePassword(

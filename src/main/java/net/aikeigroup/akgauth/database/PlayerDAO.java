@@ -43,8 +43,12 @@ public class PlayerDAO {
     }
 
     public Optional<PlayerRow> findByUsername(String username) throws SQLException {
+        // Username TIDAK unik di skema (bisa duplikat historis). Untuk operasi
+        // admin (reset password dll.) kita ambil record yang paling baru
+        // last_login-nya, agar tidak mengenai akun lama yang salah.
         String sql = "SELECT uuid, username, password_hash, is_premium, premium_verified_at, created_at, last_login FROM "
-                + plugin.getDatabase().table("players") + " WHERE LOWER(username) = LOWER(?)";
+                + plugin.getDatabase().table("players")
+                + " WHERE LOWER(username) = LOWER(?) ORDER BY last_login DESC, created_at DESC LIMIT 1";
         try (Connection conn = plugin.getDatabase().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, username);

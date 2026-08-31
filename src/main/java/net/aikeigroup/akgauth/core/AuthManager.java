@@ -101,9 +101,11 @@ public class AuthManager {
     // ---------- Register ----------
 
     /**
-     * @return true jika sukses.
+     * Register sinkron — TIDAK dipakai (lihat registerAsync). Dibiarkan private
+     * untuk mencegah pemanggilan dari thread async oleh plugin lain, karena
+     * versi ini memanggil event Bukkit yang wajib main thread.
      */
-    public boolean register(UUID uuid, String username, String password, boolean premium, String ip, String device) {
+    private boolean register(UUID uuid, String username, String password, boolean premium, String ip, String device) {
         try {
             if (playerDAO.findByUuid(uuid).isPresent()) return false;
 
@@ -115,7 +117,7 @@ public class AuthManager {
             authenticated.put(uuid, true);
             premiumStatus.put(uuid, premium);
 
-            // event API
+            // event API (wajib main thread)
             plugin.getServer().getPluginManager().callEvent(
                     new net.aikeigroup.akgauth.api.events.PlayerRegisterEvent(plugin.getServer().getPlayer(uuid), premium));
 
@@ -278,6 +280,11 @@ public class AuthManager {
      * Auto-login untuk pemain premium yang terverifikasi (kriptografis atau trust).
      */
     public boolean autoLoginPremium(UUID uuid, String username, String ip, String device) {
+        // Operasi ini menyentuh main thread (getPlayer + callEvent). Jika dipanggil
+        // dari thread lain, lempar IllegalStateException agar bug langsung terlihat.
+        if (!plugin.getServer().isPrimaryThread()) {
+            throw new IllegalStateException("autoLoginPremium harus dipanggil dari main thread");
+        }
         try {
             long now = System.currentTimeMillis();
             java.util.Optional<PlayerDAO.PlayerRow> opt = playerDAO.findByUuid(uuid);

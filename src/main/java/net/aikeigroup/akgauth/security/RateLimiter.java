@@ -33,6 +33,7 @@ public class RateLimiter {
     private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
     private final Map<UUID, long[]> lockoutHistory = new ConcurrentHashMap<>(); // uuid -> timestamps lockout
     private final Map<UUID, String> pendingCaptcha = new ConcurrentHashMap<>(); // uuid -> expected answer
+    private final Map<UUID, Long> captchaIssuedAt = new ConcurrentHashMap<>();  // uuid -> waktu captcha diterbitkan
     private final Map<UUID, Long> accountLockUntil = new ConcurrentHashMap<>(); // uuid -> akun di-lock semua IP
 
     public RateLimiter(AKGAuthPlugin plugin) {
@@ -173,19 +174,23 @@ public class RateLimiter {
     public String issueCaptcha(UUID uuid) {
         String code = String.valueOf(1000 + (int) (Math.random() * 9000));
         pendingCaptcha.put(uuid, code);
+        captchaIssuedAt.put(uuid, System.currentTimeMillis());
         return code;
     }
 
     /**
-     * Verifikasi jawaban tantangan; jika benar, hapus lockout untuk semua IP akun ini.
+     * Verifikasi jawaban tantangan; jika benar, hapus lockout untuk semua IP akun ini
+     * (termasuk lock akun-wide) dan buang captcha.
      */
     public boolean verifyCaptcha(UUID uuid, String answer) {
         String expected = pendingCaptcha.get(uuid);
         if (expected == null) return false;
         if (expected.equals(answer.trim())) {
             pendingCaptcha.remove(uuid);
-            // reset semua lockout akun ini
+            captchaIssuedAt.remove(uuid);
+            // reset semua lockout akun ini (per-IP + akun-wide)
             attempts.entrySet().removeIf(e -> e.getKey().startsWith(uuid + "|"));
+            accountLockUntil.remove(uuid);
             return true;
         }
         return false;
@@ -206,11 +211,12 @@ public class RateLimiter {
             Attempt a = e.getValue();
             return now - a.lastAttemptAt() > 60 * 60_000L && a.lockedUntil() < now;
         });
-        // bersihkan lock akun-wide & captcha yang sudah kedaluwarsa
+        // bersihkan lock akun-wide yang sudah kedaluwarsa
         accountLockUntil.entrySet().removeIf(e -> e.getValue() < now);
+        // bersihkan captcha yang sudah kedaluwarsa (lebih dari 30 menit)
         pendingCaptcha.entrySet().removeIf(e -> {
-            Attempt a = attempts.get(key(e.getKey(), ""));
-            return a == null || (a.lockedUntil() < now && System.currentTimeMillis() - a.lastAttemptAt() > 60_000L);
+            Long issued = captchaIssuedAt.get(e.getKey());
+            return issued == null || now - issued > 30 * 60_000L;
         });
     }
 

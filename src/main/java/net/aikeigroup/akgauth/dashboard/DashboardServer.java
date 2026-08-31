@@ -41,7 +41,13 @@ public class DashboardServer {
         String token = plugin.getAkgauthConfig().getString("dashboard.token", "");
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-            server.createContext("/health", exchange -> respond(exchange, 200, "{\"status\":\"ok\"}"));
+            server.createContext("/health", exchange -> {
+                if (!token.isEmpty() && !token.equals(exchange.getRequestHeaders().getFirst("X-Auth-Token"))) {
+                    respond(exchange, 401, "{\"error\":\"unauthorized\"}");
+                    return;
+                }
+                respond(exchange, 200, "{\"status\":\"ok\"}");
+            });
             server.createContext("/status", exchange -> {
                 if (!token.isEmpty() && !token.equals(exchange.getRequestHeaders().getFirst("X-Auth-Token"))) {
                     respond(exchange, 401, "{\"error\":\"unauthorized\"}");
@@ -68,7 +74,8 @@ public class DashboardServer {
                     respond(exchange, 400, "{\"error\":\"invalid uuid\"}");
                 }
             });
-            server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+            // Executor terbatas: cegah unbounded thread saat banyak request
+            server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(2));
             server.start();
             running = true;
             plugin.getLogger().info("Dashboard REST aktif di http://127.0.0.1:" + port + " (localhost only)");

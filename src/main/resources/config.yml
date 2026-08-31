@@ -67,8 +67,11 @@ security:
 
 # ------------------------------------------------------------
 # premium-detection
-#   mode: packet  -> verifikasi kriptografis via PacketEvents (WAJIB plugin PacketEvents)
-#         trust   -> "Trust-on-First-Use": cek nama via Mojang API, TANPA jaminan kriptografis
+#   mode: trust -> "Trust-on-First-Use": cek nama via Mojang API, TANPA jaminan
+#                  kriptografis (pemain premium tetap wajib password — aman).
+#   CATATAN: mode "packet" (verifikasi kriptografis via PacketEvents) saat ini
+#   DINONAKTIFKAN karena handshake-nya belum stabil dan bisa menggantung login.
+#   Plugin selalu memakai trust.
 # ------------------------------------------------------------
 premium-detection:
   mode: trust
