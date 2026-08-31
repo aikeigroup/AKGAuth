@@ -76,11 +76,14 @@ public class AntiBot {
 
     /**
      * Catat registrasi baru per IP; return false jika melebihi batas (dan IP tidak di-whitelist).
+     * Berlaku SELALU (bukan hanya saat anti-bot mode) — PRD 13.3: limit akun per IP
+     * adalah mitigasi pembuatan akun massal dari satu IP.
      */
     public boolean tryRegisterAccount(String ip) {
-        if (!plugin.getAkgauthConfig().isAntiBotEnabled()) return true;
+        if (ip == null || ip.equals("unknown")) return true; // jangan blokir tanpa IP valid
         if (plugin.getAkgauthConfig().getIpWhitelist().contains(ip)) return true;
         int max = plugin.getAkgauthConfig().getMaxAccountsPerIp();
+        if (max <= 0) return true; // 0/negatif = tanpa batas
         int count = registrationsPerIp.getOrDefault(ip, 0);
         if (count >= max) return false;
         registrationsPerIp.put(ip, count + 1);

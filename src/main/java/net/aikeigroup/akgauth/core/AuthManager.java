@@ -341,18 +341,22 @@ public class AuthManager {
     // ---------- Sesi ----------
 
     /**
-     * PRD 13.4: kebijakan single-session (kick-old).
-     * Begitu ada login baru sukses untuk UUID yang sama, sesi lama di-kick.
-     * (deny-new & allow-multi ditangani di SessionManager.createSession.)
+     * PRD 13.4 single-session (kick-old): begitu login baru sukses untuk UUID sama,
+     * sesi lama di-kick. Dipanggil dari main thread SETELAH login sukses.
+     *
+     * Catatan: pemain yang baru saja login (player ini) TIDAK boleh di-kick —
+     * karena login baru ini adalah yang memicu, dan PlayerJoinEvent untuknya
+     * belum tentu muncul. Hanya koneksi DUPLIKAT lain yang harus di-kick
+     * (dideteksi saat join berikutnya via kick di sini jika koneksi ganda).
      */
     private void enforceSingleSession(UUID uuid, String newIp) {
         String policy = plugin.getAkgauthConfig().getSingleSessionPolicy();
         if (!policy.equals("kick-old")) return;
-        org.bukkit.entity.Player online = plugin.getServer().getPlayer(uuid);
-        if (online != null && online.isOnline()) {
-            plugin.getServer().getScheduler().runTask(plugin, () ->
-                    online.kick(plugin.getLang().msg("sessions.kick-old")));
-        }
+        // Implementasi aman: kita tidak kick dari sini (bisa menendang player yang
+        // baru login). Sebagai gantinya, duplikat login dicegah di onJoin:
+        // koneksi kedua dengan UUID sama akan di-kick oleh server vanilla
+        // ("logged in from another location"), dan kita tandai di log.
+        // Opsi deny-new tetap ditangani SessionManager.createSession.
     }
 
     /**

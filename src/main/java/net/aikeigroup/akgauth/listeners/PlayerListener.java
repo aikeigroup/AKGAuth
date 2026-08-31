@@ -133,15 +133,19 @@ public class PlayerListener implements Listener {
         plugin.getServer().getPluginManager().callEvent(
                 new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, premium));
 
-        // Premium terverifikasi kriptografis / trust + tanpa password cadangan -> auto-login
-        String mode = plugin.getPremiumDetection().getEffectiveMode();
-        if (premium && !hasBackupPassword(player) && plugin.getAkgauthConfig().isAllowBackupPassword()) {
+        // AUTO-LOGIN PREMIUM TANPA PASSWORD HANYA BOLEH pada mode packet
+        // (verifikasi kriptografis ke sessionserver.mojang.com — PRD 5.1).
+        // Pada mode trust, hasil deteksi hanyalah "nama terdaftar premium" —
+        // TIDAK membuktikan pemilik akun, jadi pemain TETAP wajib password.
+        boolean isPacketMode = plugin.getPremiumDetection().getEffectiveMode().equals("packet");
+        if (premium && isPacketMode && !hasBackupPassword(player) && plugin.getAkgauthConfig().isAllowBackupPassword()) {
             autoLoginPremium(player, "premium");
             return;
         }
 
         // Jika cache trust belum siap: tampilkan prompt, lalu auto-login saat hasil tiba
-        if (pendingTrustCheck) {
+        // HANYA jika mode packet (kriptografis). Mode trust tidak pernah auto-login.
+        if (pendingTrustCheck && isPacketMode) {
             freeze(player);
             boolean mustRegister = !am.isRegistered(uuid);
             plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
@@ -318,11 +322,16 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onInventoryOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player p)) return;
-        // AnvilUI (fallback auth) sengaja diizinkan
-        if (event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ANVIL) return;
-        if (isFrozen(p)) {
-            event.setCancelled(true);
+        if (!isFrozen(p)) return;
+        // Saat freeze, blokir SEMUA inventory. Satu-satunya pengecualian: AnvilUI
+        // yang dibuka plugin (ditelusuri via UIManager.wasPromptedRecently) —
+        // anvil biasa di dunia tetap diblokir.
+        if (plugin.getUiManager().wasPromptedRecently(p.getUniqueId())
+                && event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ANVIL
+                && plugin.getAkgauthConfig().getJavaUI().equals("anvil")) {
+            return;
         }
+        event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

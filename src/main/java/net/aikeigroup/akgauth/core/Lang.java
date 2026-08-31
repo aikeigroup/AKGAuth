@@ -72,11 +72,16 @@ public class Lang {
 
     /**
      * Ambil pesan mentah (belum di-render) dengan placeholder diganti.
+     * Nilai placeholder (khususnya yang user-controlled: nama pemain, IP) di-escape
+     * agar tidak bisa menyisipkan tag MiniMessage (injeksi format).
      */
     public String raw(String path, String... placeholders) {
         String msg = messages.getOrDefault(path, "<red>Missing message: " + path);
         for (int i = 0; i + 1 < placeholders.length; i += 2) {
-            msg = msg.replace("%" + placeholders[i] + "%", placeholders[i + 1]);
+            String value = placeholders[i + 1];
+            // Escape tag MiniMessage: <...> -> literal
+            value = value.replace("<", "\\<").replace(">", "\\>");
+            msg = msg.replace("%" + placeholders[i] + "%", value);
         }
         return msg;
     }

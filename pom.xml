@@ -143,6 +143,14 @@
             <scope>compile</scope>
         </dependency>
 
+        <!-- MariaDB driver (terpisah: mysql-connector-j 9.x tidak kompatibel dengan MariaDB) -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <version>3.5.2</version>
+            <scope>compile</scope>
+        </dependency>
+
         <!-- PostgreSQL driver -->
         <dependency>
             <groupId>org.postgresql</groupId>
@@ -242,6 +250,10 @@
                                 <relocation>
                                     <pattern>com.mysql</pattern>
                                     <shadedPattern>net.aikeigroup.akgauth.libs.com.mysql</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.mariadb</pattern>
+                                    <shadedPattern>net.aikeigroup.akgauth.libs.org.mariadb</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>org.postgresql</pattern>

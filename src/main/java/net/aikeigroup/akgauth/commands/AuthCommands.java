@@ -78,12 +78,10 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "register.already");
             return true;
         }
-        // premium tanpa password cadangan tidak perlu register
-        Boolean premium = am.getPremiumStatus(uuid);
-        if (Boolean.TRUE.equals(premium) && !hasBackupPassword(player)) {
-            lang.send(player, "login.premium-auto", "player", player.getName());
-            return true;
-        }
+        // Premium TETAP boleh register password cadangan — mode trust tidak auto-login,
+        // jadi akun premium butuh password seperti akun lain.
+        // (Tidak ada pesan "sudah auto-login" di sini karena itu hanya untuk mode packet
+        // yang sudah di-authenticate di join.)
 
         int min = plugin.getAkgauthConfig().getPasswordMinLength();
         boolean confirm = plugin.getAkgauthConfig().isRequireConfirm();
@@ -109,9 +107,9 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        // anti-bot: batas akun per IP
+        // batas akun per IP (PRD 13.3) — selalu aktif, bukan hanya saat anti-bot mode
         String ip = ipOf(player);
-        if (plugin.getAntiBot().isAntiBotActive() && !plugin.getAntiBot().tryRegisterAccount(ip)) {
+        if (!plugin.getAntiBot().tryRegisterAccount(ip)) {
             lang.send(player, "antibot.ip-limit");
             return true;
         }
@@ -210,6 +208,12 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         Lang lang = plugin.getLang();
         AuthManager am = plugin.getAuthManager();
         UUID uuid = player.getUniqueId();
+        // KEAMANAN: wajib sudah login — mencegah siapa pun yang memakai nama korban
+        // (sebelum login) mengganti password korban.
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
         if (args.length < 2) {
             lang.send(player, "changepassword.usage");
             return true;
@@ -242,6 +246,12 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         Lang lang = plugin.getLang();
         AuthManager am = plugin.getAuthManager();
         UUID uuid = player.getUniqueId();
+        // KEAMANAN: wajib sudah login — mencegah penghapusan akun oleh pihak yang
+        // belum terbukti pemiliknya.
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
         if (!plugin.getAkgauthConfig().isAllowSelfUnregister()) {
             lang.send(player, "unregister.disabled");
             return true;
@@ -274,6 +284,7 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
 
     private boolean twofa(Player player, String[] args) {
         Lang lang = plugin.getLang();
+        AuthManager am = plugin.getAuthManager();
         TwoFactorAuth tfa = plugin.getTwoFactorAuth();
         UUID uuid = player.getUniqueId();
         if (!tfa.isEnabled()) {
@@ -282,6 +293,13 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         }
         if (args.length < 1) {
             lang.send(player, "twofa.usage");
+            return true;
+        }
+        // KEAMANAN: kelola 2FA hanya setelah autentikasi.
+        // Mencegah penyerang mengaktifkan 2FA miliknya di akun korban saat
+        // korban belum login (sabotase/ransom).
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
             return true;
         }
         try {

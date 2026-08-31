@@ -1,5 +1,35 @@
 # Changelog AKGAuth
 
+## v1.0.2 (2026-08-31) — Perbaikan MySQL/MariaDB + audit keamanan tambahan
+
+Dukungan database:
+- **Fix MySQL 8**: `CREATE INDEX IF NOT EXISTS` tidak didukung MySQL —
+  index dibuat portabel dengan penanganan error "already exists" (idempotent)
+- **Fix MariaDB**: `mysql-connector-j` 9.x tidak kompatibel dengan MariaDB —
+  driver resmi `mariadb-java-client` ditambahkan & dipilih otomatis via
+  `database.type: mariadb` (JDBC URL `jdbc:mariadb://`)
+- Test integrasi DDL baru (SQLite in-memory): schema idempotent, tabel &
+  index terbentuk, insert/select valid
+
+Audit keamanan tambahan:
+- **Impersonasi premium di mode `trust` ditutup**: auto-login tanpa password
+  HANYA di mode `packet` (kriptografis). Mode `trust` sekarang selalu wajib
+  password — sesuai PRD 5.1 ("trust tetap wajib password")
+- **Soft-lock dihapus**: pemain premium mode trust tidak lagi mendapat pesan
+  "auto-login" tanpa benar-benar di-authenticate
+- **Sabotase 2FA ditutup**: `/2fa enable` wajib sudah login — mencegah
+  penyerang mengunci akun korban dengan 2FA miliknya
+- **Self-kick diperbaiki**: `enforceSingleSession` tidak lagi menendang
+  pemain yang baru saja login
+- **MiniMessage injection dicegah**: placeholder user-controlled (nama, IP)
+  di-escape (`<` `>`) sebelum di-render
+- **Batas akun per IP selalu aktif** (bukan hanya saat anti-bot mode)
+- **Anvil dunia diblokir saat freeze**: pengecualian hanya untuk AnvilUI auth
+- **`isPremiumName`** tidak lagi memanggil HTTP untuk nama non-Java
+  (Bedrock ber-spasi/prefix) — cegah IllegalArgumentException
+- `/changepassword` & `/unregister` wajib sudah login — cegah takeover akun
+  oleh pihak yang belum login
+
 ## v1.0.1 (2026-08-31) — Hardening keamanan
 
 Audit keamanan menyeluruh; memperbaiki celah yang ditemukan:

@@ -93,9 +93,13 @@ public class PremiumDetection {
     /**
      * Cek apakah nama pemain terdaftar sebagai akun premium Mojang.
      * Hasil di-cache (cache-minutes).
+     * Nama yang bukan username Java yang valid (mis. nama Bedrock ber-spasi /
+     * prefix ".") langsung dianggap non-premium, tanpa HTTP request.
      */
     public boolean isPremiumName(String name) {
         if (name == null || name.isEmpty()) return false;
+        // Username Java: 1-16 karakter, [A-Za-z0-9_]; Bedrock bisa ber-spasi/prefix "."
+        if (!name.matches("[A-Za-z0-9_]{1,16}")) return false;
         Boolean cached = nameCache.get(name.toLowerCase());
         if (cached != null) return cached;
 

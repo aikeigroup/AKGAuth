@@ -37,12 +37,20 @@ public class Database {
         hc.setMaxLifetime(c.getPoolMaxLifetimeMs());
 
         switch (type) {
-            case "mysql", "mariadb" -> {
+            case "mysql" -> {
                 hc.setJdbcUrl("jdbc:mysql://" + c.getDbHost() + ":" + c.getDbPort() + "/" + c.getDbName()
                         + "?useSSL=false&serverTimezone=UTC");
                 hc.setUsername(c.getDbUser());
                 hc.setPassword(c.getDbPassword());
                 hc.setDriverClassName("com.mysql.cj.jdbc.Driver");
+            }
+            case "mariadb" -> {
+                // Driver MariaDB resmi (mysql-connector-j 9.x TIDAK kompatibel dengan MariaDB)
+                hc.setJdbcUrl("jdbc:mariadb://" + c.getDbHost() + ":" + c.getDbPort() + "/" + c.getDbName()
+                        + "?useSSL=false&serverTimezone=UTC");
+                hc.setUsername(c.getDbUser());
+                hc.setPassword(c.getDbPassword());
+                hc.setDriverClassName("org.mariadb.jdbc.Driver");
             }
             case "postgresql", "postgres" -> {
                 hc.setJdbcUrl("jdbc:postgresql://" + c.getDbHost() + ":" + c.getDbPort() + "/" + c.getDbName());
@@ -116,16 +124,35 @@ public class Database {
                         "  totp_secret VARCHAR(128) NOT NULL," +
                         "  enabled BOOLEAN NOT NULL DEFAULT FALSE" +
                         ")",
-                "CREATE INDEX IF NOT EXISTS idx_" + p + "players_username ON " + p + "players(username)",
-                "CREATE INDEX IF NOT EXISTS idx_" + p + "sessions_token ON " + p + "sessions(token)",
-                "CREATE INDEX IF NOT EXISTS idx_" + p + "logs_uuid ON " + p + "login_logs(uuid)"
+                // Catatan: MySQL 8 TIDAK mendukung "CREATE INDEX IF NOT EXISTS".
+                // Index dibuat tanpa IF NOT EXISTS dan error "already exists" ditangani
+                // secara portabel (di-ignore) — aman karena hanya dijalankan saat startup.
+                "CREATE INDEX idx_" + p + "players_username ON " + p + "players(username)",
+                "CREATE INDEX idx_" + p + "sessions_token ON " + p + "sessions(token)",
+                "CREATE INDEX idx_" + p + "logs_uuid ON " + p + "login_logs(uuid)"
         };
 
         try (Connection conn = getConnection(); Statement st = conn.createStatement()) {
             for (String sql : ddl) {
-                st.execute(sql);
+                try {
+                    st.execute(sql);
+                } catch (SQLException e) {
+                    // Index sudah ada (inisialisasi ulang) — bukan error fatal.
+                    if (sql.startsWith("CREATE INDEX") && isDuplicateIndex(e)) {
+                        continue;
+                    }
+                    throw e;
+                }
             }
         }
+    }
+
+    private boolean isDuplicateIndex(SQLException e) {
+        String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+        // MySQL: "Duplicate key name"; SQLite: "index ... already exists"; Postgres: "already exists"
+        return msg.contains("duplicate key name")
+                || msg.contains("already exists")
+                || msg.contains("duplicate column name");
     }
 
     public Connection getConnection() throws SQLException {
