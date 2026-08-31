@@ -119,10 +119,10 @@ public class AuthManager {
             plugin.getServer().getPluginManager().callEvent(
                     new net.aikeigroup.akgauth.api.events.PlayerRegisterEvent(plugin.getServer().getPlayer(uuid), premium));
 
-            // Graceful LuckPerms: grup default (jika dikonfigurasi plugin lain via event)
+            // Graceful LuckPerms: grup default (read-only via API, async loadUser)
             LuckPermsHook lp = plugin.getLuckPermsHook();
             if (lp != null && lp.isActive()) {
-                String group = plugin.getAkgauthConfig().getString("luckperms.default-group", "");
+                String group = plugin.getAkgauthConfig().getLuckPermsDefaultGroup();
                 if (!group.isEmpty()) {
                     lp.setPrimaryGroup(uuid, group);
                 }
@@ -190,7 +190,7 @@ public class AuthManager {
 
             // LuckPerms premium group (async — PRD 12.11)
             if (row.premium()) {
-                String premiumGroup = plugin.getAkgauthConfig().getString("luckperms.premium-group", "");
+                String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
                 LuckPermsHook lp = plugin.getLuckPermsHook();
                 if (lp != null && lp.isActive() && !premiumGroup.isEmpty()) {
                     lp.setPrimaryGroup(uuid, premiumGroup);

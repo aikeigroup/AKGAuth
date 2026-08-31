@@ -191,6 +191,15 @@ public class Config {
         return c.getBoolean("premium.allow-backup-password", true);
     }
 
+    // --- LuckPerms integration (read-only) ---
+    public String getLuckPermsDefaultGroup() {
+        return c.getString("luckperms.default-group", "");
+    }
+
+    public String getLuckPermsPremiumGroup() {
+        return c.getString("luckperms.premium-group", "");
+    }
+
     // --- Commands ---
     public boolean isAllowSelfUnregister() {
         return c.getBoolean("commands.allow-self-unregister", true);

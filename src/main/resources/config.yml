@@ -114,6 +114,17 @@ premium:
   allow-backup-password: true
 
 # ------------------------------------------------------------
+# luckperms — integrasi read-only (soft-dependency)
+#   Hanya lewat API LuckPerms, TIDAK pernah menyentuh database luckperms_*
+#   Grup kosong = fitur nonaktif.
+# ------------------------------------------------------------
+luckperms:
+  # grup utama yang diberikan setelah register sukses (mis. "default")
+  default-group: ''
+  # grup utama yang diberikan setelah pemain premium terverifikasi (mis. "premium")
+  premium-group: ''
+
+# ------------------------------------------------------------
 # commands — pengaturan perintah
 # ------------------------------------------------------------
 commands:

@@ -125,6 +125,10 @@ public class PlayerListener implements Listener {
         }
         am.setPremiumStatus(uuid, premium);
 
+        // PRD 5.9: beri tahu plugin lain status premium terdeteksi
+        plugin.getServer().getPluginManager().callEvent(
+                new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, premium));
+
         // Premium terverifikasi kriptografis / trust + tanpa password cadangan -> auto-login
         String mode = plugin.getPremiumDetection().getEffectiveMode();
         if (premium && !hasBackupPassword(player) && plugin.getAkgauthConfig().isAllowBackupPassword()) {
