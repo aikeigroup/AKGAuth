@@ -121,9 +121,12 @@ public class PlayerListener implements Listener {
         Boolean cached = plugin.getPremiumDetection().getCachedResult(uuid);
         if (cached != null) {
             premium = cached;
-        } else if (plugin.getPremiumDetection().getEffectiveMode().equals("trust")) {
-            premium = plugin.getPremiumDetection().isPremiumName(player.getName());
         }
+        // Jika mode trust dan cache belum siap (async pre-login masih jalan),
+        // JANGAN panggil HTTP sinkron di main thread. Tampilkan prompt dulu;
+        // hasil async akan diproses setelah join.
+        boolean pendingTrustCheck = !cached
+                && plugin.getPremiumDetection().getEffectiveMode().equals("trust");
         am.setPremiumStatus(uuid, premium);
 
         // PRD 5.9: beri tahu plugin lain status premium terdeteksi
@@ -134,6 +137,30 @@ public class PlayerListener implements Listener {
         String mode = plugin.getPremiumDetection().getEffectiveMode();
         if (premium && !hasBackupPassword(player) && plugin.getAkgauthConfig().isAllowBackupPassword()) {
             autoLoginPremium(player, "premium");
+            return;
+        }
+
+        // Jika cache trust belum siap: tampilkan prompt, lalu auto-login saat hasil tiba
+        if (pendingTrustCheck) {
+            freeze(player);
+            boolean mustRegister = !am.isRegistered(uuid);
+            plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
+            plugin.getServer().getPluginManager().callEvent(
+                    new net.aikeigroup.akgauth.api.events.PlayerPreAuthEvent(player));
+            scheduleTimeoutKick(player);
+            // proses ulang ketika hasil deteksi async selesai
+            plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+                Boolean result = plugin.getPremiumDetection().getCachedResult(uuid);
+                if (result != null && result) {
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        Player p = plugin.getServer().getPlayer(uuid);
+                        if (p == null || !p.isOnline()) return;
+                        if (plugin.getAuthManager().isAuthenticated(uuid)) return;
+                        if (hasBackupPassword(p)) return; // tetap wajib password
+                        autoLoginPremium(p, "premium");
+                    });
+                }
+            }, 40L);
             return;
         }
 
@@ -253,6 +280,48 @@ public class PlayerListener implements Listener {
             event.setCancelled(true);
             // izinkan perintah auth via chat? tidak; arahkan ke command
             event.getPlayer().sendMessage(plugin.getLang().prefixed("freeze.chat-blocked"));
+        }
+    }
+
+    // Paper memakai AsyncChatEvent sejak 1.19 — ini event chat yang sebenarnya
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onAsyncChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(plugin.getLang().prefixed("freeze.chat-blocked"));
+        }
+    }
+
+    // ---------- Freeze: blokir aktivitas tambahan (PRD 5.4 "freeze total") ----------
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onInteractEntity(org.bukkit.event.player.PlayerInteractEntityEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDamageOther(org.bukkit.event.entity.EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Player p && isFrozen(p)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPickupItem(org.bukkit.event.player.PlayerAttemptPickupItemEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onInventoryOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player p)) return;
+        // AnvilUI (fallback auth) sengaja diizinkan
+        if (event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ANVIL) return;
+        if (isFrozen(p)) {
+            event.setCancelled(true);
         }
     }
 

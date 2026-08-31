@@ -136,6 +136,84 @@ public class AuthManager {
 
     // ---------- Login ----------
 
+    /**
+     * Jalankan login secara ASYNC (hashing Argon2 berat tidak boleh memblokir main thread).
+     * Callback dipanggil di main thread; event & operasi main-thread lain dijalankan di sana.
+     */
+    public void loginAsync(UUID uuid, String username, String password, String twoFactorCode,
+                           String ip, String device, java.util.function.Consumer<AuthResult> callback) {
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            AuthResult result = login(uuid, username, password, twoFactorCode, ip, device);
+            boolean premium = Boolean.TRUE.equals(premiumStatus.get(uuid));
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (result == AuthResult.SUCCESS) {
+                    // PRD 13.4 single-session: kick-old -> kick pemain yang masih online
+                    enforceSingleSession(uuid, ip);
+                    // event API (wajib main thread)
+                    plugin.getServer().getPluginManager().callEvent(
+                            new net.aikeigroup.akgauth.api.events.PlayerAuthenticatedEvent(
+                                    plugin.getServer().getPlayer(uuid), premium));
+                    // LuckPerms premium group (async loadUser via API)
+                    if (premium) {
+                        String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
+                        LuckPermsHook lp = plugin.getLuckPermsHook();
+                        if (lp != null && lp.isActive() && !premiumGroup.isEmpty()) {
+                            lp.setPrimaryGroup(uuid, premiumGroup);
+                        }
+                    }
+                }
+                callback.accept(result);
+            });
+        });
+    }
+
+    /**
+     * Jalankan register secara ASYNC.
+     * PENTING: semua operasi yang menyentuh main thread (event, LuckPerms,
+     * markAuthenticated) dipindahkan ke callback yang dieksekusi di main thread.
+     */
+    public void registerAsync(UUID uuid, String username, String password, boolean premium,
+                              String ip, String device, java.util.function.Consumer<Boolean> callback) {
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            boolean ok;
+            try {
+                if (playerDAO.findByUuid(uuid).isPresent()) {
+                    ok = false;
+                } else {
+                    long now = System.currentTimeMillis();
+                    playerDAO.insert(new PlayerDAO.PlayerRow(
+                            uuid, username, hasher.hash(password), premium,
+                            premium ? now : 0, now, now));
+                    logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
+                    ok = true;
+                }
+            } catch (SQLException e) {
+                plugin.getLogger().severe("Gagal register " + username + ": " + e.getMessage());
+                ok = false;
+            }
+            final boolean success = ok;
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (success) {
+                    authenticated.put(uuid, true);
+                    premiumStatus.put(uuid, premium);
+                    // event API (wajib main thread)
+                    plugin.getServer().getPluginManager().callEvent(
+                            new net.aikeigroup.akgauth.api.events.PlayerRegisterEvent(
+                                    plugin.getServer().getPlayer(uuid), premium));
+                    // Graceful LuckPerms: grup default (async loadUser via API)
+                    LuckPermsHook lp = plugin.getLuckPermsHook();
+                    if (lp != null && lp.isActive()) {
+                        String group = plugin.getAkgauthConfig().getLuckPermsDefaultGroup();
+                        if (!group.isEmpty()) {
+                            lp.setPrimaryGroup(uuid, group);
+                        }
+                    }
+                }
+                callback.accept(success);
+            });
+        });
+    }
+
     public AuthResult login(UUID uuid, String username, String password, String twoFactorCode, String ip, String device) {
         try {
             java.util.Optional<PlayerDAO.PlayerRow> opt = playerDAO.findByUuid(uuid);
@@ -184,25 +262,9 @@ public class AuthManager {
                 return AuthResult.ERROR; // deny-new policy
             }
 
-            // PRD 13.4 single-session: kick-old -> kick pemain yang masih online
-            enforceSingleSession(uuid, ip);
-
             logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
             authenticated.put(uuid, true);
             premiumStatus.put(uuid, row.premium());
-
-            Player player = plugin.getServer().getPlayer(uuid);
-            plugin.getServer().getPluginManager().callEvent(
-                    new net.aikeigroup.akgauth.api.events.PlayerAuthenticatedEvent(player, row.premium()));
-
-            // LuckPerms premium group (async — PRD 12.11)
-            if (row.premium()) {
-                String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
-                LuckPermsHook lp = plugin.getLuckPermsHook();
-                if (lp != null && lp.isActive() && !premiumGroup.isEmpty()) {
-                    lp.setPrimaryGroup(uuid, premiumGroup);
-                }
-            }
             return AuthResult.SUCCESS;
         } catch (SQLException e) {
             plugin.getLogger().severe("Gagal login " + username + ": " + e.getMessage());

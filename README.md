@@ -125,9 +125,11 @@ Plugin mendeteksi tabel otomatis dan mengimpor UUID/username/password-hash. Hash
 
 ## Keamanan yang perlu diketahui
 
-- **Mode `trust` TIDAK 100% anti-pemalsuan nama** (cek nama via Mojang API saja). Untuk jaminan kriptografis, pasang PacketEvents dan set `premium-detection.mode: packet`.
+- **Mode `trust` TIDAK 100% anti-pemalsuan nama** (cek nama via Mojang API saja). Untuk jaminan kriptografis, pasang PacketEvents dan set `premium-detection.mode: packet` — **catatan: mode `packet` masih eksperimental**, uji di server test dulu.
 - Plugin adalah **lapisan tambahan** anti-bot/brute-force; untuk DDoS level jaringan tetap perlu proteksi hosting/proxy (lihat `PRD.md` §13).
 - Setiap koneksi baru dianggap belum login (status tidak diwariskan), auto-login via sesi hanya jika **IP cocok** — aman dari skenario pencurian sesi lintas IP (PRD §13.5).
+- Sebelum auth selesai pemain **di-freeze total**: tidak bisa gerak, chat, interaksi, damage, pickup item, atau buka inventory (kecuali UI auth).
+- Hashing password dijalankan async agar tidak membekukan server saat banyak login bersamaan.
 
 ## Struktur Kode
 

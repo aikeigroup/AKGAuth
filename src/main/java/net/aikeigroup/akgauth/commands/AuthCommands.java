@@ -117,14 +117,16 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         }
 
         boolean premiumStatus = Boolean.TRUE.equals(am.getPremiumStatus(uuid));
-        if (am.register(uuid, player.getName(), password, premiumStatus, ip, "java")) {
-            plugin.getUiManager().close(player);
-            lang.send(player, "register.success");
-            // un-freeze
-            plugin.getAuthManager().markAuthenticated(uuid);
-        } else {
-            lang.send(player, "errors.db-error");
-        }
+        plugin.getAuthManager().registerAsync(uuid, player.getName(), password, premiumStatus, ip, "java", ok -> {
+            if (ok) {
+                plugin.getUiManager().close(player);
+                lang.send(player, "register.success");
+                // un-freeze
+                plugin.getAuthManager().markAuthenticated(uuid);
+            } else {
+                lang.send(player, "errors.db-error");
+            }
+        });
         return true;
     }
 
@@ -165,38 +167,40 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         String password = args[0];
         String twoFactor = args.length > 1 ? args[1] : null;
 
-        AuthManager.AuthResult result = am.login(uuid, player.getName(), password, twoFactor, ipOf(player), "java");
-        switch (result) {
-            case SUCCESS -> {
-                plugin.getUiManager().close(player);
-                lang.send(player, "login.success", "player", player.getName());
-            }
-            case WRONG_PASSWORD -> {
-                if (plugin.getRateLimiter().check(uuid, ipOf(player)) < 0) {
-                    // terbitkan tantangan angka acak setelah lockout
+        // Login async: hashing Argon2 tidak memblokir main thread
+        plugin.getAuthManager().loginAsync(uuid, player.getName(), password, twoFactor, ipOf(player), "java", result -> {
+            switch (result) {
+                case SUCCESS -> {
+                    plugin.getUiManager().close(player);
+                    lang.send(player, "login.success", "player", player.getName());
+                }
+                case WRONG_PASSWORD -> {
+                    if (plugin.getRateLimiter().check(uuid, ipOf(player)) < 0) {
+                        // terbitkan tantangan angka acak setelah lockout
+                        String code = plugin.getRateLimiter().issueCaptcha(uuid);
+                        lang.send(player, "register.captcha", "code", code);
+                        long mins = plugin.getRateLimiter().getLockedMinutesRemaining(uuid, ipOf(player));
+                        lang.send(player, "login.locked", "minutes", String.valueOf(mins));
+                    } else {
+                        lang.send(player, "login.wrong");
+                    }
+                }
+                case NOT_REGISTERED -> lang.send(player, "login.not-registered");
+                case LOCKED -> {
                     String code = plugin.getRateLimiter().issueCaptcha(uuid);
                     lang.send(player, "register.captcha", "code", code);
                     long mins = plugin.getRateLimiter().getLockedMinutesRemaining(uuid, ipOf(player));
                     lang.send(player, "login.locked", "minutes", String.valueOf(mins));
-                } else {
-                    lang.send(player, "login.wrong");
                 }
+                case DELAYED -> {
+                    long delay = plugin.getRateLimiter().check(uuid, ipOf(player));
+                    lang.send(player, "login.delay", "seconds", String.valueOf(delay));
+                }
+                case WRONG_2FA -> lang.send(player, "twofa.wrong-code");
+                case TWOFA_REQUIRED -> lang.send(player, "twofa.required");
+                case ERROR -> lang.send(player, "errors.db-error");
             }
-            case NOT_REGISTERED -> lang.send(player, "login.not-registered");
-            case LOCKED -> {
-                String code = plugin.getRateLimiter().issueCaptcha(uuid);
-                lang.send(player, "register.captcha", "code", code);
-                long mins = plugin.getRateLimiter().getLockedMinutesRemaining(uuid, ipOf(player));
-                lang.send(player, "login.locked", "minutes", String.valueOf(mins));
-            }
-            case DELAYED -> {
-                long delay = plugin.getRateLimiter().check(uuid, ipOf(player));
-                lang.send(player, "login.delay", "seconds", String.valueOf(delay));
-            }
-            case WRONG_2FA -> lang.send(player, "twofa.wrong-code");
-            case TWOFA_REQUIRED -> lang.send(player, "twofa.required");
-            case ERROR -> lang.send(player, "errors.db-error");
-        }
+        });
         return true;
     }
 
@@ -327,16 +331,18 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
                     "status", String.valueOf(Boolean.TRUE.equals(plugin.getAuthManager().getPremiumStatus(player.getUniqueId()))));
             return true;
         }
-        // verifikasi ulang manual
+        // verifikasi ulang manual (async HTTP, lalu kembali ke main thread)
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             boolean premium = plugin.getPremiumDetection().isPremiumName(player.getName());
             plugin.getPremiumDetection().cacheResult(player.getUniqueId(), premium);
-            plugin.getAuthManager().setPremiumStatus(player.getUniqueId(), premium);
-            lang.send(player, "premium.confirm-success", "status", premium ? "premium" : "cracked");
-            if (premium && !plugin.getAuthManager().isAuthenticated(player.getUniqueId())) {
-                plugin.getAuthManager().autoLoginPremium(player.getUniqueId(), player.getName(),
-                        ipOf(player), "java");
-            }
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                plugin.getAuthManager().setPremiumStatus(player.getUniqueId(), premium);
+                lang.send(player, "premium.confirm-success", "status", premium ? "premium" : "cracked");
+                if (premium && !plugin.getAuthManager().isAuthenticated(player.getUniqueId())) {
+                    plugin.getAuthManager().autoLoginPremium(player.getUniqueId(), player.getName(),
+                            ipOf(player), "java");
+                }
+            });
         });
         return true;
     }

@@ -1,5 +1,21 @@
 # Changelog AKGAuth
 
+## v1.0.1 (2026-08-31) — Hardening keamanan
+
+Audit keamanan menyeluruh; memperbaiki celah yang ditemukan:
+
+- **Freeze total**: blokir chat via `AsyncChatEvent` (Paper modern; sebelumnya hanya
+  `PlayerChatEvent` legacy yang tidak di-fire), blokir interaksi entity,
+  damage ke entity lain, pickup item, buka inventory (kecuali Anvil auth)
+- **Performa/anti-DoS**: hashing & verifikasi Argon2 dipindah ke async thread
+  (`loginAsync`/`registerAsync`) — tidak lagi memblokir main thread;
+  HTTP Mojang di join tidak lagi sinkron (hasil async diproses setelah join)
+- **Thread-safety**: event Bukkit, `getPlayer()`, dan LuckPerms dipanggil hanya
+  di main thread (sebelumnya bisa terpanggil dari async thread via register/login)
+- **Mode packet ditandai eksperimental** dengan peringatan saat aktif — handshake
+  belum sepenuhnya andal; mode `trust` tetap default yang direkomendasikan
+- `/premium confirm` & `/authlink`: API Bukkit dipanggil di main thread
+
 ## v1.0.0 (2026-08-31)
 
 Implementasi penuh PRD (6 fase):

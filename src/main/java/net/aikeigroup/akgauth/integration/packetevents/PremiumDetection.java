@@ -60,7 +60,8 @@ public class PremiumDetection {
             Class.forName("io.github.retrooper.packetevents.event.PacketListenerAbstract");
             loginListener = new PacketEventsLoginListener(plugin, this);
             com.github.retrooper.packetevents.PacketEvents.getAPI().getEventManager().registerListener(loginListener);
-            plugin.getLogger().info("PacketEvents listener login aktif (ENCRYPTION_REQUEST handshake).");
+            plugin.getLogger().warning("PacketEvents listener login aktif (ENCRYPTION_REQUEST handshake). "
+                    + "CATATAN: mode packet masih eksperimental — uji di server test dulu.");
         } catch (Throwable t) {
             plugin.getLogger().warning("Gagal mendaftarkan PacketEvents listener: " + t.getMessage());
         }
