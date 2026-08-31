@@ -243,10 +243,11 @@
                                     <pattern>at.favre</pattern>
                                     <shadedPattern>net.aikeigroup.akgauth.libs.at.favre</shadedPattern>
                                 </relocation>
-                                <relocation>
-                                    <pattern>org.sqlite</pattern>
-                                    <shadedPattern>net.aikeigroup.akgauth.libs.org.sqlite</shadedPattern>
-                                </relocation>
+                                <!-- CATATAN PENTING: org.sqlite TIDAK boleh di-relokasi.
+                                     Driver SQLite mengekstrak library native dari path
+                                     hardcoded /org/sqlite/native/... ; relokasi mematahkan
+                                     loading .so -> UnsatisfiedLinkError saat init pool.
+                                     (SQLite di-shade di package asli.) -->
                                 <relocation>
                                     <pattern>com.mysql</pattern>
                                     <shadedPattern>net.aikeigroup.akgauth.libs.com.mysql</shadedPattern>
