@@ -137,7 +137,11 @@ commands:
 # dialogs — UI (Java: Dialog API, fallback chat/Anvil; Bedrock: Form API)
 # ------------------------------------------------------------
 dialogs:
-  # java-ui: dialog | chat   (dialog = Paper Dialog API native; chat = fallback)
+  # java-ui: dialog | anvil | chat
+  #   dialog = Paper Dialog API native (fallback otomatis ke chat jika versi
+  #            Paper tidak mendukungnya)
+  #   anvil  = Anvil GUI dengan input rename sebagai password
+  #   chat   = input via chat /login & /register
   java-ui: dialog
   # timeout (detik) sebelum dialog login/register dianggap batal
   dialog-timeout-seconds: 60

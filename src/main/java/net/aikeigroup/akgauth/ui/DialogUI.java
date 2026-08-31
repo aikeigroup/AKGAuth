@@ -1,32 +1,42 @@
 package net.aikeigroup.akgauth.ui;
 
 import net.aikeigroup.akgauth.AKGAuthPlugin;
-import net.aikeigroup.akgauth.core.AuthManager;
 import net.aikeigroup.akgauth.core.Lang;
+import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import io.papermc.paper.registry.data.dialog.DialogInstancesProvider;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import io.papermc.paper.dialog.Dialog;
 import org.bukkit.entity.Player;
 
-import java.lang.reflect.Method;
+import java.util.List;
 
 /**
- * UI Java memakai Paper Dialog API (native, io.papermc.paper.dialog.Dialog).
+ * UI Java memakai Paper Dialog API native (26.2).
  *
- * Karena kelas Dialog API masih sebagian @Experimental dan berubah antar versi Paper,
- * semua interaksi dilakukan lewat refleksi dengan fallback chat otomatis jika API
- * tidak tersedia di versi Paper yang berjalan (PRD 12.2 & 5.3).
+ * Membangun dialog login/register:
+ *  - body: pesan sambutan
+ *  - input: TextDialogInput untuk password
+ *  - action: CommandTemplateAction yang menjalankan /login <password>
+ *            (atau /register <password> <password> jika belum terdaftar)
+ *
+ * Jika API tidak tersedia (Paper versi lama), fallback chat dipakai oleh UIManager.
  */
 public class DialogUI {
 
     private final AKGAuthPlugin plugin;
     private boolean available = false;
-    private Class<?> dialogClass;
-    private Method createMethod;
 
     public DialogUI(AKGAuthPlugin plugin) {
         this.plugin = plugin;
         try {
-            dialogClass = Class.forName("io.papermc.paper.dialog.Dialog");
-            createMethod = dialogClass.getMethod("create", java.util.function.Consumer.class);
+            // Verifikasi kelas API inti ada (native, bukan refleksi)
+            Class.forName("io.papermc.paper.dialog.Dialog");
+            Class.forName("io.papermc.paper.registry.data.dialog.DialogInstancesProvider");
+            DialogInstancesProvider.instance(); // pastikan instance siap
             available = true;
             plugin.getLogger().info("Paper Dialog API tersedia — UI dialog aktif untuk Java Edition.");
         } catch (Throwable t) {
@@ -43,64 +53,53 @@ public class DialogUI {
         if (!available) return;
         try {
             Lang lang = plugin.getLang();
-            AuthManager am = plugin.getAuthManager();
+            DialogInstancesProvider p = DialogInstancesProvider.instance();
 
-            // Gunakan refleksi penuh: Dialog.create(builder -> {...})
-            @SuppressWarnings("unchecked")
-            java.util.function.Consumer<Object> consumer = builder -> {
-                try {
-                    // builder.title(Component)
-                    builder.getClass().getMethod("title", Component.class)
-                            .invoke(builder, lang.msg("freeze.title"));
-                    // builder.subtitle / content
-                    try {
-                        builder.getClass().getMethod("subtitle", Component.class)
-                                .invoke(builder, lang.msg("freeze.subtitle"));
-                    } catch (NoSuchMethodException ignored) {
-                    }
-                    // TextDialogInput utk password
-                    addPasswordInput(builder, player, mustRegister);
-                } catch (Throwable t) {
-                    plugin.getLogger().warning("Gagal membangun dialog: " + t.getMessage());
-                }
-            };
-            Object dialog = createMethod.invoke(null, consumer);
-            player.getClass().getMethod("showDialog", dialogClass).invoke(player, dialog);
+            Component title = Component.text("AKGAuth").color(NamedTextColor.GOLD);
+            Component prompt = Component.text(mustRegister
+                    ? lang.raw("freeze.register-prompt")
+                    : lang.raw("freeze.login-prompt"));
+
+            // Input password
+            TextDialogInput passwordInput = p.textBuilder("akgauth_password",
+                            Component.text("Password"))
+                    .maxLength(plugin.getAkgauthConfig().getPasswordMaxLength())
+                    .build();
+
+            DialogBase base = DialogBase.builder(title)
+                    .canCloseWithEscape(false)
+                    .pause(true)
+                    .body(List.of(p.plainMessageDialogBody(prompt)))
+                    .inputs(List.of(passwordInput))
+                    .build();
+
+            // Action submit: jalankan /login <password> (atau /register <pass> <pass>)
+            // Perintah ini diproses AuthCommands -> menutup dialog + un-freeze.
+            String template = mustRegister
+                    ? "register {akgauth_password} {akgauth_password}"
+                    : "login {akgauth_password}";
+            Dialog dialog = Dialog.create(factory -> {
+                factory.empty()
+                        .base(base)
+                        .type(DialogType.multiAction(
+                                List.of(p.actionButtonBuilder(Component.text("Submit"))
+                                        .action(p.commandTemplate(template))
+                                        .build()))
+                                .build());
+            });
+
+            Audience.audience(player).showDialog(dialog);
         } catch (Throwable t) {
             plugin.getLogger().warning("Gagal menampilkan dialog untuk " + player.getName() + ": " + t.getMessage());
-        }
-    }
-
-    private void addPasswordInput(Object builder, Player player, boolean mustRegister) throws Exception {
-        Lang lang = plugin.getLang();
-        // Cari builder class untuk text input
-        // Pattern di Paper: builder.textInput(Key key, Component title, Consumer<TextDialogInput> ...)
-        // Karena API masih eksperimental, kita coba beberapa kemungkinan nama method.
-        for (Method m : builder.getClass().getMethods()) {
-            String name = m.getName();
-            if ((name.equals("textInput") || name.equals("text") || name.equals("input"))
-                    && m.getParameterCount() >= 2) {
-                try {
-                    // panggil dengan title
-                    Class<?> keyType = m.getParameterTypes()[0];
-                    Object key = keyType == net.kyori.adventure.key.Key.class
-                            ? net.kyori.adventure.key.Key.key("akgauth", "password")
-                            : null;
-                    Object[] args = new Object[m.getParameterCount()];
-                    args[0] = key;
-                    args[1] = lang.msg("register.usage");
-                    m.invoke(builder, args);
-                    plugin.getLogger().info("Dialog input password dibuat untuk " + player.getName());
-                } catch (Throwable ignored) {
-                }
-                return;
-            }
+            // fallback ke chat
+            Lang lang = plugin.getLang();
+            player.sendMessage(lang.prefixed(mustRegister ? "freeze.register-prompt" : "freeze.login-prompt"));
         }
     }
 
     public void close(Player player) {
         try {
-            player.getClass().getMethod("closeDialog").invoke(player);
+            Audience.audience(player).closeDialog();
         } catch (Throwable ignored) {
         }
     }

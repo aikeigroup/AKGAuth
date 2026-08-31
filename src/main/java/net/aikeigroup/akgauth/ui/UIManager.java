@@ -1,7 +1,6 @@
 package net.aikeigroup.akgauth.ui;
 
 import net.aikeigroup.akgauth.AKGAuthPlugin;
-import net.aikeigroup.akgauth.core.AuthManager;
 import net.aikeigroup.akgauth.core.Lang;
 import org.bukkit.entity.Player;
 
@@ -10,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Mengatur UI login/register:
- *  - Java Edition: Paper Dialog API (native) atau fallback chat
+ *  - Java Edition: Paper Dialog API (native) -> fallback Anvil GUI -> fallback chat
  *  - Bedrock: Form API (Cumulus via Geyser/Floodgate)
  */
 public class UIManager {
@@ -29,7 +28,10 @@ public class UIManager {
         if (isBedrock) {
             plugin.getFormUI().showLoginForm(player, mustRegister);
         } else {
-            if (plugin.getAkgauthConfig().getJavaUI().equals("dialog") && plugin.getDialogUI().isAvailable()) {
+            String ui = plugin.getAkgauthConfig().getJavaUI();
+            if (ui.equals("anvil")) {
+                plugin.getAnvilUI().open(player, mustRegister);
+            } else if (ui.equals("dialog") && plugin.getDialogUI().isAvailable()) {
                 plugin.getDialogUI().showLoginDialog(player, mustRegister);
             } else {
                 // fallback chat
@@ -45,6 +47,7 @@ public class UIManager {
     public void close(Player player) {
         lastPrompt.remove(player.getUniqueId());
         plugin.getDialogUI().close(player);
+        player.closeInventory();
     }
 
     public boolean wasPromptedRecently(UUID uuid) {

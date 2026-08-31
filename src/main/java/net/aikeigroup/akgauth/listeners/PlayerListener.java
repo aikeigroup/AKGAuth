@@ -20,6 +20,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerChatEvent;
+import org.bukkit.inventory.ItemStack;
 
 import java.net.InetSocketAddress;
 import java.sql.SQLException;
@@ -267,5 +268,29 @@ public class PlayerListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         plugin.getAuthManager().invalidate(event.getPlayer().getUniqueId());
         plugin.getUiManager().close(event.getPlayer());
+    }
+
+    // ---------- Anvil UI fallback ----------
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onAnvilClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (event.getInventory().getType() != org.bukkit.event.inventory.InventoryType.ANVIL) return;
+        // slot 2 = hasil rename
+        if (event.getRawSlot() != 2) return;
+        ItemStack result = event.getCurrentItem();
+        if (result == null || !result.hasItemMeta()) return;
+        String input = result.getItemMeta().getDisplayName();
+        if (input == null || input.isEmpty()) return;
+
+        event.setCancelled(true);
+        player.closeInventory();
+
+        // Jalankan sebagai perintah auth: /login <input> atau /register <input> <input>
+        if (!plugin.getAuthManager().isRegistered(player.getUniqueId())) {
+            player.performCommand("register " + input + " " + input);
+        } else {
+            player.performCommand("login " + input);
+        }
     }
 }

@@ -38,6 +38,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private UIManager uiManager;
     private DialogUI dialogUI;
     private FormUI formUI;
+    private net.aikeigroup.akgauth.ui.AnvilUI anvilUI;
     private AuthCommands authCommands;
 
     @Override
@@ -81,6 +82,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
             uiManager = new UIManager(this);
             dialogUI = new DialogUI(this);
             formUI = new FormUI(this);
+            anvilUI = new net.aikeigroup.akgauth.ui.AnvilUI(this);
 
             // 8. Commands
             authCommands = new AuthCommands(this);
@@ -171,6 +173,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public FormUI getFormUI() {
         return formUI;
+    }
+
+    public net.aikeigroup.akgauth.ui.AnvilUI getAnvilUI() {
+        return anvilUI;
     }
 
     public File getLangFolder() {
