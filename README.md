@@ -6,6 +6,18 @@ Package: `net.aikeigroup.akgauth` · Nama: **AKGAuth** · Website: https://aikei
 
 > PRD lengkap: [`PRD.md`](PRD.md)
 
+## Dokumentasi
+
+| Dokumen | Isi |
+|---|---|
+| [INSTALL.md](docs/INSTALL.md) | Persyaratan, instalasi, verifikasi, upgrade |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Semua opsi config.yml + auto-update |
+| [COMMANDS.md](docs/COMMANDS.md) | Perintah pemain & admin, permission |
+| [SECURITY.md](docs/SECURITY.md) | Model keamanan, freeze, anti password leak, batas |
+| [API.md](docs/API.md) | AuthAPI, events, PlaceholderAPI untuk developer |
+| [MIGRATION.md](docs/MIGRATION.md) | Impor akun dari AuthMe/nLogin/JPremium/LibrePremium |
+| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Solusi masalah umum |
+
 ---
 
 ## Fitur

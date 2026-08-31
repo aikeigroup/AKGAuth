@@ -1,5 +1,17 @@
 # Changelog AKGAuth
 
+## v1.1.2 (2026-08-31) — Dokumentasi lengkap
+
+- Tambah folder `docs/`:
+  - INSTALL.md — persyaratan, instalasi, verifikasi, upgrade
+  - CONFIGURATION.md — semua opsi config.yml + auto-update
+  - COMMANDS.md — perintah pemain & admin, permission
+  - SECURITY.md — model keamanan, freeze, anti password leak, batas jujur
+  - API.md — AuthAPI, events, PlaceholderAPI untuk developer
+  - MIGRATION.md — impor akun dari plugin auth lama
+  - TROUBLESHOOTING.md — solusi masalah umum
+- README ditautkan ke semua docs
+
 ## v1.1.1 (2026-08-31) — Command auth di-intercept (password tidak tampil di console)
 
 - **SEMUA command auth (`/login`, `/register`, `/changepassword`, `/unregister`,
