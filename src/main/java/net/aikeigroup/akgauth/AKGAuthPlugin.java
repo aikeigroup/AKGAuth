@@ -4,6 +4,7 @@ import net.aikeigroup.akgauth.commands.AdminCommands;
 import net.aikeigroup.akgauth.commands.AuthCommands;
 import net.aikeigroup.akgauth.core.AuthManager;
 import net.aikeigroup.akgauth.core.Config;
+import net.aikeigroup.akgauth.core.ConfigUpdater;
 import net.aikeigroup.akgauth.core.Lang;
 import net.aikeigroup.akgauth.database.Database;
 import net.aikeigroup.akgauth.integration.luckperms.LuckPermsHook;
@@ -53,6 +54,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
             // 1. Config
             saveDefaultConfig();
+            new ConfigUpdater(this).run(); // auto-insert field baru + WARN utk nilai penting yg beda
             config = new Config(this);
 
             // 2. Language
@@ -157,6 +159,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public void reloadAll() {
         reloadConfig();
+        new ConfigUpdater(this).run(); // auto-insert field baru + WARN utk nilai penting yg beda
         config = new Config(this);
         lang.reload();
         premiumDetection.reload();
@@ -207,6 +210,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public net.aikeigroup.akgauth.listeners.PlayerListener getListener() {
         return playerListener;
+    }
+
+    public AuthCommands getAuthCommands() {
+        return authCommands;
     }
 
     public LuckPermsHook getLuckPermsHook() {

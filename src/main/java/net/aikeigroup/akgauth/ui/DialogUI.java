@@ -1,6 +1,7 @@
 package net.aikeigroup.akgauth.ui;
 
 import net.aikeigroup.akgauth.AKGAuthPlugin;
+import net.aikeigroup.akgauth.core.AuthManager;
 import net.aikeigroup.akgauth.core.Lang;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
@@ -10,6 +11,7 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.dialog.DialogResponseView;
 import org.bukkit.entity.Player;
 
 import java.util.List;
@@ -20,8 +22,12 @@ import java.util.List;
  * Membangun dialog login/register:
  *  - body: pesan sambutan
  *  - input: TextDialogInput untuk password
- *  - action: CommandTemplateAction yang menjalankan /login <password>
- *            (atau /register <password> <password> jika belum terdaftar)
+ *  - action: tombol Submit memakai CustomClickAction (register callback) yang
+ *    membaca nilai input via DialogResponseView lalu menjalankan login/register.
+ *
+ * TIDAK memakai commandTemplate dengan variabel macro (di Paper 26.2 gagal
+ * dengan "No variables in macro") dan TIDAK pernah mengubah password menjadi
+ * string command — password tidak bocor ke log console.
  *
  * Jika API tidak tersedia (Paper versi lama), fallback chat dipakai oleh UIManager.
  */
@@ -60,9 +66,10 @@ public class DialogUI {
                     ? lang.raw("freeze.register-prompt")
                     : lang.raw("freeze.login-prompt"));
 
+            final String inputKey = "akgauth_password";
+
             // Input password
-            TextDialogInput passwordInput = p.textBuilder("akgauth_password",
-                            Component.text("Password"))
+            TextDialogInput passwordInput = p.textBuilder(inputKey, Component.text("Password"))
                     .maxLength(plugin.getAkgauthConfig().getPasswordMaxLength())
                     .build();
 
@@ -73,17 +80,20 @@ public class DialogUI {
                     .inputs(List.of(passwordInput))
                     .build();
 
-            // Action submit: jalankan /login <password> (atau /register <pass> <pass>)
-            // Perintah ini diproses AuthCommands -> menutup dialog + un-freeze.
-            String template = mustRegister
-                    ? "register {akgauth_password} {akgauth_password}"
-                    : "login {akgauth_password}";
+            // Submit: baca nilai input dari DialogResponseView, lalu proses
+            // login/register. Password TIDAK pernah menjadi command string.
+            io.papermc.paper.registry.data.dialog.action.DialogAction action = p.register(
+                    (view, audience) -> onDialogSubmit(player, mustRegister, inputKey, view),
+                    net.kyori.adventure.text.event.ClickCallback.Options.builder()
+                            .lifetime(java.time.Duration.ofSeconds(plugin.getAkgauthConfig().getDialogTimeoutSeconds()))
+                            .build());
+
             Dialog dialog = Dialog.create(factory -> {
                 factory.empty()
                         .base(base)
                         .type(DialogType.multiAction(
                                 List.of(p.actionButtonBuilder(Component.text("Submit"))
-                                        .action(p.commandTemplate(template))
+                                        .action(action)
                                         .build()))
                                 .build());
             });
@@ -95,6 +105,48 @@ public class DialogUI {
             Lang lang = plugin.getLang();
             player.sendMessage(lang.prefixed(mustRegister ? "freeze.register-prompt" : "freeze.login-prompt"));
         }
+    }
+
+    private void onDialogSubmit(Player player, boolean mustRegister, String inputKey, DialogResponseView view) {
+        try {
+            String password = view.getText(inputKey);
+            if (password == null || password.isEmpty()) {
+                plugin.getLang().send(player, "login.usage");
+                return;
+            }
+            Lang lang = plugin.getLang();
+            AuthManager am = plugin.getAuthManager();
+            if (mustRegister) {
+                plugin.getAuthManager().registerAsync(player.getUniqueId(), player.getName(), password,
+                        Boolean.TRUE.equals(am.getPremiumStatus(player.getUniqueId())),
+                        ipOf(player), "java", ok -> {
+                            if (ok) {
+                                plugin.getUiManager().close(player);
+                                plugin.getListener().unfreeze(player);
+                                lang.send(player, "register.success");
+                            } else {
+                                lang.send(player, "errors.db-error");
+                            }
+                        });
+            } else {
+                plugin.getAuthManager().loginAsync(player.getUniqueId(), player.getName(), password, null,
+                        ipOf(player), "java", result -> {
+                            if (result == AuthManager.AuthResult.SUCCESS) {
+                                plugin.getUiManager().close(player);
+                                plugin.getListener().unfreeze(player);
+                                lang.send(player, "login.success", "player", player.getName());
+                            } else {
+                                lang.send(player, "login.wrong");
+                            }
+                        });
+            }
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Gagal memproses submit dialog utk " + player.getName() + ": " + t.getMessage());
+        }
+    }
+
+    private String ipOf(Player player) {
+        return player.getAddress() == null ? "unknown" : player.getAddress().getAddress().getHostAddress();
     }
 
     public void close(Player player) {

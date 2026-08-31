@@ -381,22 +381,45 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        if (!isFrozen(event.getPlayer())) return;
+        Player player = event.getPlayer();
         String cmd = event.getMessage().toLowerCase();
         // Ambil nama perintah pertama (sebelum spasi). Exact match — cegah
-        // /loginfake atau /login:sub lolos whitelist.
+        // /loginfake atau /login:sub lolos.
         String first = cmd.startsWith("/") ? cmd.substring(1) : cmd;
         int space = first.indexOf(' ');
         if (space >= 0) first = first.substring(0, space);
-        // Hapus trailing slash ganda / variasi
         while (first.startsWith("/")) first = first.substring(1);
-        if (first.equals("login") || first.equals("register")
-                || first.equals("2fa") || first.equals("changepassword")
-                || first.equals("authlink") || first.equals("sessions")) {
-            return; // diizinkan saat freeze
+
+        // INTERCEPT SEMUA command auth (freeze atau tidak): cancel event lalu
+        // proses langsung via handler — command TIDAK pernah masuk command
+        // dispatcher, jadi TIDAK tampil di log console (log-commands spigot),
+        // termasuk password-nya.
+        if (isAuthCommand(first)) {
+            String[] args = parseArgs(event.getMessage(), first);
+            event.setCancelled(true);
+            plugin.getAuthCommands().handleCommand(player, first, args);
+            return;
         }
-        event.setCancelled(true);
-        event.getPlayer().sendMessage(plugin.getLang().prefixed("freeze.action-blocked"));
+
+        // Saat freeze, blokir semua command lain
+        if (isFrozen(player)) {
+            event.setCancelled(true);
+            player.sendMessage(plugin.getLang().prefixed("freeze.action-blocked"));
+        }
+    }
+
+    private boolean isAuthCommand(String name) {
+        return name.equals("login") || name.equals("register")
+                || name.equals("2fa") || name.equals("changepassword")
+                || name.equals("unregister") || name.equals("authlink")
+                || name.equals("sessions") || name.equals("premium");
+    }
+
+    private String[] parseArgs(String message, String first) {
+        // Potong "/<command> " lalu split sisanya
+        String rest = message.substring(first.length() + 1).trim();
+        if (rest.isEmpty()) return new String[0];
+        return rest.split("\\s+");
     }
 
     // ---------- Quit: bersihkan status (PRD 13.5 aturan 2) ----------
@@ -431,11 +454,11 @@ public class PlayerListener implements Listener {
         event.setCancelled(true);
         player.closeInventory();
 
-        // Jalankan sebagai perintah auth: /login <input> atau /register <input> <input>
+        // Proses langsung (tanpa command dispatcher) — password tidak di-log.
         if (!plugin.getAuthManager().isRegistered(player.getUniqueId())) {
-            player.performCommand("register " + input + " " + input);
+            plugin.getAuthCommands().handleCommand(player, "register", new String[]{input, input});
         } else {
-            player.performCommand("login " + input);
+            plugin.getAuthCommands().handleCommand(player, "login", new String[]{input});
         }
     }
 }

@@ -1,5 +1,30 @@
 # Changelog AKGAuth
 
+## v1.1.1 (2026-08-31) — Command auth di-intercept (password tidak tampil di console)
+
+- **SEMUA command auth (`/login`, `/register`, `/changepassword`, `/unregister`,
+  `/2fa`, `/premium`, `/authlink`, `/sessions`) di-intercept** di
+  `PlayerCommandPreprocessEvent`: event di-cancel lalu diproses langsung via
+  handler internal — command TIDAK pernah masuk command dispatcher.
+- Efek: **password tidak pernah tampil di log console** meskipun
+  `spigot.yml` `log-commands: true`.
+- Anvil UI juga memakai handler langsung (bukan `performCommand`).
+- Berlaku baik saat freeze maupun sudah login — konsisten & aman.
+- Versi 1.1.1
+
+## v1.1.0 (2026-08-31) — Fix dialog "No variables in macro" + config auto-update
+
+- **Fix dialog**: tidak lagi memakai `commandTemplate` dengan variabel macro
+  (di Paper 26.2 gagal "No variables in macro"). Submit dialog memakai
+  `CustomClickAction` (register callback) yang membaca nilai input via
+  `DialogResponseView` lalu menjalankan login/register langsung.
+- **Password tidak pernah menjadi string command** — tidak bocor ke log console.
+- **Config auto-update**: field baru di config.yml DI-INSERT otomatis dari
+  default bawaan saat startup/reload. Nilai yang SUDAH ADA tidak ditimpa —
+  jika berbeda dari default terbaru dan termasuk field penting, muncul WARN
+  di console (bukan ditimpa).
+- Versi 1.1.0
+
 ## v1.0.9 (2026-08-31) — Pesan (title/subtitle/dll) bisa diset dari config.yml
 
 - Section baru `messages` di config.yml: override SEMUA teks pesan

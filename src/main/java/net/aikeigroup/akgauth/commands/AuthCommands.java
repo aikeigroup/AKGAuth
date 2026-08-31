@@ -49,7 +49,17 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage(plugin.getLang().msg("errors.player-only"));
             return true;
         }
-        return switch (command.getName().toLowerCase()) {
+        return handleCommand(player, command.getName(), args);
+    }
+
+    /**
+     * Handler langsung dari Player (tidak lewat command dispatcher).
+     * Dipakai oleh interceptor PlayerCommandPreprocessEvent agar password
+     * TIDAK pernah tampil di log console (log-commands spigot).
+     * @return true jika command dikenali & diproses.
+     */
+    public boolean handleCommand(Player player, String name, String[] args) {
+        return switch (name.toLowerCase()) {
             case "register" -> register(player, args);
             case "login" -> login(player, args);
             case "changepassword" -> changePassword(player, args);
