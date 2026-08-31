@@ -1,5 +1,16 @@
 # Changelog AKGAuth
 
+## v1.0.8 (2026-08-31) — Title + subtitle statis saat belum login/register
+
+- Pemain yang di-freeze (belum login/register) kini melihat title+subtitle
+  statis yang diulang setiap 3 detik sampai autentikasi selesai:
+  - title: "AKGAuth" (merah)
+  - subtitle: "Gunakan /login <password>" atau "Gunakan /register <password> <confirm>"
+    (otomatis menyesuaikan status terdaftar/belum)
+- Title dibersihkan saat login/register sukses (resetTitle)
+- Teks sepenuhnya dari file lang (id/en, MiniMessage)
+- Versi 1.0.8
+
 ## v1.0.7 (2026-08-31) — Fix: pemain tidak di-freeze (bypass permission default op)
 
 Masalah: permission `akgauth.bypass` default-nya `op` — pemain OP (termasuk

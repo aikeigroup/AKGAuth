@@ -153,9 +153,9 @@ public class PlayerListener implements Listener {
         }
 
         // Freeze + prompt
-        freeze(player);
-
         boolean mustRegister = !am.isRegistered(uuid);
+        freeze(player, mustRegister);
+
         plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
 
         plugin.getLogger().info("[AKGAuth] " + player.getName() + " di-freeze & diminta "
@@ -202,13 +202,13 @@ public class PlayerListener implements Listener {
 
     /**
      * Freeze total: invalidasi status auth + blindness + hide dari pemain lain
-     * (dan sembunyikan pemain lain dari dirinya). Berbasis UUID — aman untuk
-     * nama Bedrock ber-prefix "." (Geyser).
+     * (dan sembunyikan pemain lain dari dirinya) + title/subtitle statis.
+     * Berbasis UUID — aman untuk nama Bedrock ber-prefix "." (Geyser).
      */
-    public void freeze(Player player) {
+    public void freeze(Player player, boolean mustRegister) {
         if (player.hasPermission("akgauth.bypass.freeze")) return;
         plugin.getAuthManager().invalidate(player.getUniqueId());
-        plugin.getFreezeManager().freeze(player);
+        plugin.getFreezeManager().freeze(player, mustRegister);
     }
 
     /**
