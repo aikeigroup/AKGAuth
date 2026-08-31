@@ -89,9 +89,10 @@ public class PlayerListener implements Listener {
             }
         }
 
-        // Bypass permission
+        // Bypass permission — default NONAKTIF; hanya jika diberikan eksplisit
         if (player.hasPermission("akgauth.bypass")) {
             am.markAuthenticated(uuid);
+            plugin.getLogger().info("[AKGAuth] " + player.getName() + " di-bypass (akgauth.bypass) — tidak wajib login.");
             return;
         }
 
@@ -115,6 +116,7 @@ public class PlayerListener implements Listener {
                 }
             } catch (SQLException ignored) {
             }
+            plugin.getLogger().info("[AKGAuth] " + player.getName() + " = pemain Bedrock (Floodgate) — auto-auth, tidak wajib login.");
             return;
         }
 
@@ -155,6 +157,9 @@ public class PlayerListener implements Listener {
 
         boolean mustRegister = !am.isRegistered(uuid);
         plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
+
+        plugin.getLogger().info("[AKGAuth] " + player.getName() + " di-freeze & diminta "
+                + (mustRegister ? "register" : "login") + " (premium=" + premium + ", bedrock=" + isBedrock + ").");
 
         // event API
         plugin.getServer().getPluginManager().callEvent(

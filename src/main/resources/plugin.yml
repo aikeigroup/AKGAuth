@@ -1,5 +1,5 @@
 name: AKGAuth
-version: '1.0.6'
+version: '1.0.7'
 main: net.aikeigroup.akgauth.AKGAuthPlugin
 api-version: '1.21'
 prefix: AKGAuth
@@ -52,8 +52,8 @@ permissions:
     description: Akses perintah admin AKGAuth
     default: op
   akgauth.bypass:
-    description: Bypass proses login/register
-    default: op
+    description: Bypass proses login/register (WAJIB diberikan eksplisit — default NONAKTIF)
+    default: false
   akgauth.bypass.freeze:
     description: Tidak di-freeze sebelum autentikasi
     default: false

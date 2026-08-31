@@ -1,5 +1,18 @@
 # Changelog AKGAuth
 
+## v1.0.7 (2026-08-31) — Fix: pemain tidak di-freeze (bypass permission default op)
+
+Masalah: permission `akgauth.bypass` default-nya `op` — pemain OP (termasuk
+pemilik server) otomatis di-bypass, tidak di-freeze, tidak ada prompt login,
+bisa gerak bebas & lihat item.
+
+Perbaikan:
+- `akgauth.bypass` default jadi **false** — siapa pun (termasuk OP) wajib
+  login/register, kecuali permission diberikan eksplisit
+- Tambah log diagnostik di onJoin: bypass / bedrock auto-auth / freeze+prompt,
+  supaya alur auth gampang dilacak
+- Versi 1.0.7
+
 ## v1.0.6 (2026-08-31) — Mode offline default, hapus auto-detect premium
 
 Menanggapi masalah nyata: auto-detect premium via Mojang API sering timeout
