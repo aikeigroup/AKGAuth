@@ -64,6 +64,20 @@ sessions:
 
 Database AKGAuth **selalu terpisah** dari LuckPerms: koneksi HikariCP sendiri, prefix tabel `auth_` (dapat diubah), tidak pernah menulis ke tabel `luckperms_*`.
 
+## Kustomisasi Pesan (title, subtitle, dll)
+
+Semua teks bisa diubah lewat **`config.yml` → section `messages`** (format MiniMessage), tanpa menyentuh folder `lang/`:
+
+```yaml
+messages:
+  freeze.title: '<red><bold>AKGAuth'
+  freeze.login-prompt: '<yellow>Gunakan /login <password>'
+  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+  login.success: '<green>Login berhasil. Selamat datang, %player%!'
+```
+
+Path = path di `lang/<bahasa>.yml`. Setelah edit: `/authadmin reload` (tanpa restart). Default diambil dari file bahasa (`lang/id.yml` / `en.yml`).
+
 ## Perintah Pemain
 
 | Perintah | Fungsi |

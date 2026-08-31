@@ -55,6 +55,19 @@ public class Lang {
                 messages.put(key, s);
             }
         }
+
+        // Override dari config.yml (section messages) — admin bisa ubah teks
+        // (termasuk title/subtitle freeze) langsung dari config tanpa sentuh lang/.
+        org.bukkit.configuration.ConfigurationSection override =
+                plugin.getConfig().getConfigurationSection("messages");
+        if (override != null) {
+            for (String key : override.getKeys(true)) {
+                Object v = override.get(key);
+                if (v instanceof String s) {
+                    messages.put(key, s);
+                }
+            }
+        }
     }
 
     private void copyDefault(String name) {

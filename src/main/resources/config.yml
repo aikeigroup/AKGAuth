@@ -152,6 +152,27 @@ dialogs:
   dialog-timeout-seconds: 60
 
 # ------------------------------------------------------------
+# messages — override teks pesan (opsional)
+#   Semua pesan bisa diubah di sini tanpa menyentuh folder lang/.
+#   Format: MiniMessage (contoh: <red>, <yellow>, <gold>, <bold>, dll).
+#   Path = path di file lang (lihat lang/id.yml).
+#   Kosongkan / hapus section ini untuk memakai default dari lang/.
+#
+#   Contoh (title & subtitle freeze):
+#   messages:
+#     freeze.title: '<red><bold>AKGAuth'
+#     freeze.subtitle: '<yellow>Silakan login atau register'
+#     freeze.login-prompt: '<yellow>Gunakan /login <password>'
+#     freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+#     login.success: '<green>Login berhasil. Selamat datang, %player%!'
+# ------------------------------------------------------------
+messages:
+  freeze.title: '<red><bold>AKGAuth'
+  freeze.subtitle: '<yellow>Silakan login atau register'
+  freeze.login-prompt: '<yellow>Gunakan /login <password>'
+  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+
+# ------------------------------------------------------------
 # webhook — notifikasi Discord (opsional)
 # ------------------------------------------------------------
 webhook:

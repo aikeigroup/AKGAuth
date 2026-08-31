@@ -1,5 +1,14 @@
 # Changelog AKGAuth
 
+## v1.0.9 (2026-08-31) — Pesan (title/subtitle/dll) bisa diset dari config.yml
+
+- Section baru `messages` di config.yml: override SEMUA teks pesan
+  (termasuk freeze.title, freeze.login-prompt, freeze.register-prompt,
+  login.success, dll.) tanpa menyentuh folder lang/
+- Format MiniMessage; reload via /authadmin reload (tanpa restart)
+- Default tetap dari file bahasa (lang/id.yml / en.yml)
+- Versi 1.0.9
+
 ## v1.0.8 (2026-08-31) — Title + subtitle statis saat belum login/register
 
 - Pemain yang di-freeze (belum login/register) kini melihat title+subtitle
