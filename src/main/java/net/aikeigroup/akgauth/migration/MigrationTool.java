@@ -83,6 +83,12 @@ public class MigrationTool {
     }
 
     private int importRows(String query, String nameCol, String idCol, String passCol) throws SQLException {
+        // Defense-in-depth: identifier dari database harus valid sebelum dipakai di SQL.
+        // (Nama tabel sudah divalidasi [A-Za-z0-9_]+ oleh MigrationDAO; kolom ditentukan
+        // oleh kode ini sendiri, tapi dicek lagi.)
+        if (nameCol == null || !nameCol.matches("[A-Za-z0-9_]+")) return 0;
+        if (idCol != null && !idCol.matches("[A-Za-z0-9_]+")) idCol = null;
+        if (passCol == null || !passCol.matches("[A-Za-z0-9_]+")) return 0;
         int count = 0;
         PlayerDAO dao = plugin.getAuthManager().getPlayerDAO();
         try (Connection conn = plugin.getDatabase().getConnection();

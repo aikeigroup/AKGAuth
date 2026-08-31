@@ -87,6 +87,15 @@ public class PlayerListener implements Listener {
         // PRD 13.5 aturan 1: setiap join dianggap belum terautentikasi
         am.resetForJoin(uuid);
 
+        // Sembunyikan semua pemain yang sedang freeze dari pemain baru ini
+        // (dan pemain baru ini belum di-freeze, jadi tidak perlu hide diri)
+        for (Player other : plugin.getServer().getOnlinePlayers()) {
+            if (other.equals(player)) continue;
+            if (plugin.getFreezeManager().isFrozen(other.getUniqueId())) {
+                player.hidePlayer(plugin, other);
+            }
+        }
+
         // Bypass permission
         if (player.hasPermission("akgauth.bypass")) {
             am.markAuthenticated(uuid);
@@ -200,6 +209,7 @@ public class PlayerListener implements Listener {
     private void autoLoginPremium(Player player, String via) {
         plugin.getAuthManager().autoLoginPremium(player.getUniqueId(), player.getName(),
                 ipOf(player), "java");
+        unfreeze(player);
         player.sendMessage(plugin.getLang().prefixed("login.premium-auto", "player", player.getName()));
     }
 
@@ -216,6 +226,7 @@ public class PlayerListener implements Listener {
         boolean ok = plugin.getAuthManager().validateSession(uuid, ip);
         if (ok) {
             plugin.getAuthManager().markAuthenticated(uuid);
+            unfreeze(player);
             return true;
         }
         return false;
@@ -223,9 +234,22 @@ public class PlayerListener implements Listener {
 
     // ---------- Freeze ----------
 
+    /**
+     * Freeze total: invalidasi status auth + blindness + hide dari pemain lain
+     * (dan sembunyikan pemain lain dari dirinya). Berbasis UUID — aman untuk
+     * nama Bedrock ber-prefix "." (Geyser).
+     */
     public void freeze(Player player) {
         if (player.hasPermission("akgauth.bypass.freeze")) return;
         plugin.getAuthManager().invalidate(player.getUniqueId());
+        plugin.getFreezeManager().freeze(player);
+    }
+
+    /**
+     * Un-freeze: pulihkan penglihatan & visibility. Dipanggil setelah auth sukses.
+     */
+    public void unfreeze(Player player) {
+        plugin.getFreezeManager().unfreeze(player);
     }
 
     public boolean isFrozen(Player player) {
@@ -272,13 +296,6 @@ public class PlayerListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onDrop(PlayerDropItemEvent event) {
-        if (isFrozen(event.getPlayer())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onChat(PlayerChatEvent event) {
         if (isFrozen(event.getPlayer())) {
             event.setCancelled(true);
@@ -320,6 +337,30 @@ public class PlayerListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(plugin.getLang().prefixed("freeze.action-blocked"));
+        }
+    }
+
+    // Blokir drop via inventory (shift-click / drag keluar) saat freeze —
+    // pemain belum login tidak boleh memindahkan/membuang item.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onInventoryClickDrop(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        if (!isFrozen(p)) return;
+        org.bukkit.event.inventory.InventoryAction action = event.getAction();
+        if (action == org.bukkit.event.inventory.InventoryAction.DROP_ONE_SLOT
+                || action == org.bukkit.event.inventory.InventoryAction.DROP_ALL_SLOT
+                || action == org.bukkit.event.inventory.InventoryAction.DROP_ALL_CURSOR
+                || action == org.bukkit.event.inventory.InventoryAction.DROP_ONE_CURSOR
+                || action == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onInventoryOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player p)) return;
         if (!isFrozen(p)) return;
@@ -352,7 +393,10 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         plugin.getAuthManager().invalidate(event.getPlayer().getUniqueId());
-        plugin.getUiManager().close(event.getPlayer());
+        plugin.getFreezeManager().unfreeze(event.getPlayer());
+        if (event.getPlayer().isOnline()) { // hanya tutup UI jika masih ada koneksi
+            plugin.getUiManager().close(event.getPlayer());
+        }
     }
 
     // ---------- Anvil UI fallback ----------
@@ -360,6 +404,11 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onAnvilClick(org.bukkit.event.inventory.InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        // Hanya proses jika pemain sedang di-freeze (UI auth aktif) DAN UI anvil
+        // memang sedang dipakai. Pemain yang sudah login memakai anvil biasa
+        // di dunia TIDAK boleh terpicu /login.
+        if (!isFrozen(player)) return;
+        if (!plugin.getAkgauthConfig().getJavaUI().equals("anvil")) return;
         if (event.getInventory().getType() != org.bukkit.event.inventory.InventoryType.ANVIL) return;
         // slot 2 = hasil rename
         if (event.getRawSlot() != 2) return;

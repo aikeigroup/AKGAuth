@@ -57,6 +57,9 @@ public class MigrationDAO {
             }
 
             for (String t : tableNames) {
+                // KEAMANAN: hanya proses identifier tabel yang valid (huruf/angka/underscore).
+                // Nama tabel dari database TIDAK boleh disisipkan mentah ke SQL.
+                if (t == null || !t.matches("[A-Za-z0-9_]+")) continue;
                 if (t.toLowerCase().contains("auth") || t.toLowerCase().contains("login")) {
                     List<LegacyColumn> cols = getColumns(conn, t);
                     boolean hasUser = cols.stream().anyMatch(c ->
@@ -76,6 +79,7 @@ public class MigrationDAO {
         List<LegacyColumn> cols = new ArrayList<>();
         String type = plugin.getAkgauthConfig().getDatabaseType();
         if (type.equals("sqlite")) {
+            // PRAGMA tidak mendukung parameter; nama tabel sudah divalidasi [A-Za-z0-9_]
             try (PreparedStatement ps = conn.prepareStatement("PRAGMA table_info(" + table + ")");
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) cols.add(new LegacyColumn(rs.getString("name"), rs.getString("type")));

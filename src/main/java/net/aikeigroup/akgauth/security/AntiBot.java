@@ -94,6 +94,12 @@ public class AntiBot {
     public void cleanup() {
         long now = System.currentTimeMillis();
         ipLastSeen.entrySet().removeIf(e -> now - e.getValue() > 24 * 60 * 60_000L);
+        // Bersihkan counter registrasi per IP yang sudah lama tidak aktif,
+        // supaya IP tidak terkunci permanen setelah mencapai max-accounts-per-ip.
+        registrationsPerIp.keySet().removeIf(ip -> {
+            Long last = ipLastSeen.get(ip);
+            return last == null || now - last > 24 * 60 * 60_000L;
+        });
     }
 
     public boolean isWhitelisted(String ip) {

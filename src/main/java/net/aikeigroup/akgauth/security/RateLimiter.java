@@ -33,6 +33,7 @@ public class RateLimiter {
     private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
     private final Map<UUID, long[]> lockoutHistory = new ConcurrentHashMap<>(); // uuid -> timestamps lockout
     private final Map<UUID, String> pendingCaptcha = new ConcurrentHashMap<>(); // uuid -> expected answer
+    private final Map<UUID, Long> accountLockUntil = new ConcurrentHashMap<>(); // uuid -> akun di-lock semua IP
 
     public RateLimiter(AKGAuthPlugin plugin) {
         this.plugin = plugin;
@@ -67,9 +68,14 @@ public class RateLimiter {
      * @return 0 jika boleh lanjut; >0 = detik delay yang harus ditunggu; -1 = lockout aktif (menit di message).
      */
     public long check(UUID uuid, String ip) {
+        long now = System.currentTimeMillis();
+        // Lockout akun-wide (anti brute-force rotate-IP): berlaku utk SEMUA IP
+        Long accountLocked = accountLockUntil.get(uuid);
+        if (accountLocked != null && accountLocked > now) {
+            return -1;
+        }
         Attempt a = attempts.get(key(uuid, ip));
         if (a == null) return 0;
-        long now = System.currentTimeMillis();
         if (a.lockedUntil() > now) {
             return -1; // lockout
         }
@@ -96,6 +102,21 @@ public class RateLimiter {
             long lockoutMs = lockoutMinutes() * 60_000L;
             attempts.put(k, new Attempt(0, now, now + lockoutMs));
             recordLockout(uuid, now);
+            // Anti brute-force rotate-IP: jika kegagalan datang dari banyak IP
+            // berbeda untuk akun sama, kunci SELURUH akun (semua IP) sebentar.
+            int distinctIps = (int) attempts.keySet().stream()
+                    .filter(entry -> entry.startsWith(uuid + "|"))
+                    .count();
+            if (distinctIps >= max) {
+                accountLockUntil.put(uuid, now + lockoutMs);
+                // Batasi jejak: hapus entry per-IP lama untuk akun ini agar tidak
+                // membengkak tanpa batas saat attacker rotate IP terus-menerus.
+                int limit = max * 4;
+                if (distinctIps > limit) {
+                    attempts.keySet().removeIf(entry -> entry.startsWith(uuid + "|")
+                            && !entry.equals(k));
+                }
+            }
         } else {
             attempts.put(k, new Attempt(newFailures, now, 0));
         }
@@ -103,6 +124,7 @@ public class RateLimiter {
 
     public void recordSuccess(UUID uuid, String ip) {
         attempts.remove(key(uuid, ip));
+        accountLockUntil.remove(uuid);
     }
 
     private void recordLockout(UUID uuid, long now) {
@@ -183,6 +205,12 @@ public class RateLimiter {
         attempts.entrySet().removeIf(e -> {
             Attempt a = e.getValue();
             return now - a.lastAttemptAt() > 60 * 60_000L && a.lockedUntil() < now;
+        });
+        // bersihkan lock akun-wide & captcha yang sudah kedaluwarsa
+        accountLockUntil.entrySet().removeIf(e -> e.getValue() < now);
+        pendingCaptcha.entrySet().removeIf(e -> {
+            Attempt a = attempts.get(key(e.getKey(), ""));
+            return a == null || (a.lockedUntil() < now && System.currentTimeMillis() - a.lastAttemptAt() > 60_000L);
         });
     }
 

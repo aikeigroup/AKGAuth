@@ -118,6 +118,7 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         plugin.getAuthManager().registerAsync(uuid, player.getName(), password, premiumStatus, ip, "java", ok -> {
             if (ok) {
                 plugin.getUiManager().close(player);
+                plugin.getListener().unfreeze(player);
                 lang.send(player, "register.success");
                 // un-freeze
                 plugin.getAuthManager().markAuthenticated(uuid);
@@ -170,6 +171,7 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             switch (result) {
                 case SUCCESS -> {
                     plugin.getUiManager().close(player);
+                    plugin.getListener().unfreeze(player);
                     lang.send(player, "login.success", "player", player.getName());
                 }
                 case WRONG_PASSWORD -> {

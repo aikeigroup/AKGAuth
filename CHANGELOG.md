@@ -1,5 +1,30 @@
 # Changelog AKGAuth
 
+## v1.0.3 (2026-08-31) — Freeze visual (blindness + hide), anti drop item, audit lanjutan
+
+Fitur baru (sesuai permintaan & praktik standar plugin auth):
+- **Force blindness**: pemain yang belum login buta total (tidak bisa melihat
+  dunia/item) sampai auth selesai
+- **Hide player**: pemain belum login disembunyikan dari pemain lain (dan
+  pemain lain disembunyikan darinya) — berbasis UUID, aman untuk nama Bedrock
+  ber-prefix "." (Geyser) karena tidak pernah match by string
+- **Anti drop item**: blokir drop via tombol Q dan via inventory (shift-click,
+  drag keluar) saat freeze
+- Penerapan hide juga berlaku untuk pemain yang join setelahnya (pemain frozen
+  selalu tersembunyi dari siapa pun)
+
+Audit lanjutan:
+- **Anvil click hanya untuk pemain frozen** (pemain login yang pakai anvil dunia
+  tidak terpicu /login)
+- **Counter akun-per-IP dibersihkan berkala** (tidak terkunci permanen)
+- **Anti brute-force rotate-IP**: kegagalan dari banyak IP berbeda utk akun sama
+  → lock akun-wide (semua IP) + batasi jejak entry agar tidak membengkak
+- **SQL injection di migrasi ditutup**: identifier tabel/kolom divalidasi
+  [A-Za-z0-9_]+ sebelum disisipkan ke query
+- **Mode packet makin aman**: hanya efektif jika listener benar-benar terdaftar;
+  jika tidak, fallback otomatis ke trust
+- **onQuit** membersihkan freeze state (blindness/hide) dengan benar
+
 ## v1.0.2 (2026-08-31) — Perbaikan MySQL/MariaDB + audit keamanan tambahan
 
 Dukungan database:

@@ -30,6 +30,7 @@ public class PremiumDetection {
     private final ConcurrentHashMap<String, Boolean> nameCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Boolean> verifiedCache = new ConcurrentHashMap<>();
     private boolean packetEventsActive = false;
+    private boolean packetListenerRegistered = false;
     private PacketEventsLoginListener loginListener;
 
     public PremiumDetection(AKGAuthPlugin plugin) {
@@ -60,10 +61,12 @@ public class PremiumDetection {
             Class.forName("io.github.retrooper.packetevents.event.PacketListenerAbstract");
             loginListener = new PacketEventsLoginListener(plugin, this);
             com.github.retrooper.packetevents.PacketEvents.getAPI().getEventManager().registerListener(loginListener);
+            packetListenerRegistered = true;
             plugin.getLogger().warning("PacketEvents listener login aktif (ENCRYPTION_REQUEST handshake). "
                     + "CATATAN: mode packet masih eksperimental — uji di server test dulu.");
         } catch (Throwable t) {
-            plugin.getLogger().warning("Gagal mendaftarkan PacketEvents listener: " + t.getMessage());
+            packetListenerRegistered = false;
+            plugin.getLogger().warning("Gagal mendaftarkan PacketEvents listener — fallback ke mode trust: " + t.getMessage());
         }
     }
 
@@ -82,10 +85,19 @@ public class PremiumDetection {
         return packetEventsActive;
     }
 
+    public boolean isPacketListenerRegistered() {
+        return packetListenerRegistered;
+    }
+
     public String getEffectiveMode() {
         String mode = plugin.getAkgauthConfig().getPremiumMode();
-        if (mode.equals("packet") && !packetEventsActive) {
-            return "trust"; // fallback otomatis
+        // Mode packet HANYA efektif jika PacketEvents terpasang DAN listener
+        // berhasil didaftarkan. Jika tidak, fallback ke trust (aman).
+        if (mode.equals("packet") && !packetListenerRegistered) {
+            if (packetEventsActive) {
+                plugin.getLogger().warning("Mode packet diminta tapi listener belum terdaftar — fallback ke trust.");
+            }
+            return "trust";
         }
         return mode;
     }

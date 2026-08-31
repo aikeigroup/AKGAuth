@@ -33,6 +33,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private AntiBot antiBot;
     private TwoFactorAuth twoFactorAuth;
     private net.aikeigroup.akgauth.security.WebhookNotifier webhookNotifier;
+    private net.aikeigroup.akgauth.security.FreezeManager freezeManager;
     private LuckPermsHook luckPermsHook;
     private PremiumDetection premiumDetection;
     private net.aikeigroup.akgauth.integration.floodgate.FloodgateHook floodgateHook;
@@ -42,6 +43,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private net.aikeigroup.akgauth.ui.AnvilUI anvilUI;
     private AuthCommands authCommands;
     private net.aikeigroup.akgauth.dashboard.DashboardServer dashboard;
+    private net.aikeigroup.akgauth.listeners.PlayerListener playerListener;
 
     @Override
     public void onEnable() {
@@ -67,6 +69,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
             antiBot = new AntiBot(this);
             twoFactorAuth = new TwoFactorAuth(this);
             webhookNotifier = new net.aikeigroup.akgauth.security.WebhookNotifier(this);
+            freezeManager = new net.aikeigroup.akgauth.security.FreezeManager(this);
 
             // 5. Core auth
             authManager = new AuthManager(this);
@@ -114,7 +117,8 @@ public final class AKGAuthPlugin extends JavaPlugin {
             dashboard.tryStart();
 
             // 9. Listeners
-            getServer().getPluginManager().registerEvents(new net.aikeigroup.akgauth.listeners.PlayerListener(this), this);
+            playerListener = new net.aikeigroup.akgauth.listeners.PlayerListener(this);
+            getServer().getPluginManager().registerEvents(playerListener, this);
 
             // 10. Periodic cleanup
             startCleanupTask();
@@ -145,6 +149,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (freezeManager != null) freezeManager.clearAll();
         if (database != null) database.shutdown();
         if (premiumDetection != null) premiumDetection.shutdown();
         if (dashboard != null) dashboard.stop();
@@ -194,6 +199,14 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public net.aikeigroup.akgauth.security.WebhookNotifier getWebhookNotifier() {
         return webhookNotifier;
+    }
+
+    public net.aikeigroup.akgauth.security.FreezeManager getFreezeManager() {
+        return freezeManager;
+    }
+
+    public net.aikeigroup.akgauth.listeners.PlayerListener getListener() {
+        return playerListener;
     }
 
     public LuckPermsHook getLuckPermsHook() {

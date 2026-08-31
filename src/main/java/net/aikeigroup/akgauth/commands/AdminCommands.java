@@ -73,6 +73,7 @@ public class AdminCommands implements CommandExecutor, TabCompleter {
         }
         plugin.getAuthManager().markAuthenticated(target.getUniqueId());
         plugin.getUiManager().close(target);
+        plugin.getListener().unfreeze(target);
         lang.send(sender, "authadmin.forcelogin", "player", target.getName());
         return true;
     }
