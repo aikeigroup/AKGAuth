@@ -1,0 +1,117 @@
+# AKGAuth — Pesan Bahasa Indonesia (default)
+# Format: MiniMessage (Adventure). Placeholder: %player%, %ip%, %minutes%, dst.
+
+prefix: '<dark_gray>[<gold>AKG<dark_gray>] <gray>'
+
+register:
+  usage: '<red>Gunakan: /register <password> <confirm>'
+  success: '<green>Akun berhasil didaftarkan! Kamu sekarang login.'
+  already: '<red>Kamu sudah terdaftar. Gunakan /login <password>.'
+  mismatch: '<red>Konfirmasi password tidak cocok.'
+  too-short: '<red>Password terlalu pendek (minimal %min% karakter).'
+  too-long: '<red>Password terlalu panjang (maksimal %max% karakter).'
+  invalid-char: '<red>Password mengandung karakter tidak valid.'
+  disabled: '<red>Registrasi sedang dinonaktifkan.'
+  captcha: '<yellow>Verifikasi: ketik angka berikut di chat: %code%'
+  captcha-wrong: '<red>Verifikasi salah. Silakan ulangi /register.'
+
+login:
+  usage: '<red>Gunakan: /login <password>'
+  success: '<green>Login berhasil. Selamat datang, %player%!'
+  not-registered: '<red>Kamu belum terdaftar. Gunakan /register <password> <confirm>.'
+  wrong: '<red>Password salah.'
+  locked: '<red>Terlalu banyak percobaan gagal. Coba lagi dalam %minutes% menit.'
+  delay: '<yellow>Silakan tunggu %seconds% detik sebelum mencoba lagi.'
+  already: '<green>Kamu sudah login.'
+  premium-auto: '<green>Akun premium terverifikasi. Auto-login berhasil, %player%!'
+  not-required: '<green>Kamu tidak perlu login di server ini.'
+
+changepassword:
+  usage: '<red>Gunakan: /changepassword <old> <new>'
+  success: '<green>Password berhasil diganti.'
+  wrong-old: '<red>Password lama salah.'
+
+unregister:
+  usage: '<red>Gunakan: /unregister <password>'
+  success: '<green>Akun dihapus. Kamu dikeluarkan dari server.'
+  disabled: '<red>Fitur unregister dinonaktifkan oleh admin.'
+  wrong: '<red>Password salah.'
+
+twofa:
+  usage: '<red>Gunakan: /2fa enable|disable|verify <code>'
+  enabled: '<green>2FA diaktifkan! Scan QR/secret berikut di aplikasi authenticator: <gold>%secret%'
+  already-enabled: '<yellow>2FA sudah aktif.'
+  disabled: '<green>2FA dinonaktifkan.'
+  not-enabled: '<red>2FA tidak aktif.'
+  verify-success: '<green>Kode 2FA valid.'
+  verify-fail: '<red>Kode 2FA salah.'
+  code-required: '<red>Gunakan: /2fa enable|disable|verify <code>'
+  required: '<red>Akun kamu memakai 2FA. Gunakan: /login <password> <kode-2FA>'
+  wrong-code: '<red>Kode 2FA salah.'
+
+premium:
+  confirm-success: '<green>Status premium diperbarui: %status%'
+  not-verified: '<red>Tidak bisa memverifikasi status premium sekarang.'
+  status: '<yellow>Status premium %player%: %status%'
+
+authlink:
+  usage: '<red>Gunakan: /authlink <username-java> <password-java>'
+  success: '<green>Akun Bedrock ditautkan ke %java%!'
+  failed: '<red>Gagal menautkan akun. Periksa username/password.'
+  not-bedrock: '<red>Perintah ini hanya untuk pemain Bedrock.'
+  already-linked: '<yellow>Akun Bedrock kamu sudah tertaut.'
+
+sessions:
+  header: '<gold>Daftar sesi aktif:'
+  entry: '<gray>%ip% <dark_gray>| <gray>%device% <dark_gray>| <gray>%expires%'
+  empty: '<gray>Tidak ada sesi aktif.'
+  revoked: '<green>Sesi %ip% dicabut.'
+  kick-old: '<red>Akun kamu baru saja login dari device/IP lain. Kamu dikeluarkan.'
+  anomaly: '<red>Login terdeteksi dari lokasi tidak biasa. Diminta verifikasi ulang.'
+
+authadmin:
+  no-permission: '<red>Kamu tidak punya izin.'
+  forcelogin: '<green>%player% dipaksa login.'
+  unregister: '<green>Akun %player% dihapus.'
+  resetpassword: '<green>Password %player% direset.'
+  setpremium: '<green>Status premium %player% diset: %status%'
+  migrate:
+    usage: '<red>Gunakan: /authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>'
+    done: '<green>Migrasi %source% selesai. %count% akun diimpor.'
+    unsupported: '<red>Source %source% tidak dikenal.'
+    no-table: '<red>Tabel %table% tidak ditemukan. Pastikan konfigurasi database lama benar.'
+  logs:
+    header: '<gold>Riwayat login %player%:'
+    entry: '<gray>%time% %result% %ip% (%device%)'
+    empty: '<gray>Tidak ada riwayat login.'
+  reload: '<green>Konfigurasi AKGAuth dimuat ulang.'
+  help: |
+    <gold>Perintah admin AKGAuth:
+    <gray>/authadmin forcelogin <player>
+    <gray>/authadmin unregister <player>
+    <gray>/authadmin resetpassword <player> <newpass>
+    <gray>/authadmin setpremium <player> <true|false>
+    <gray>/authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
+    <gray>/authadmin logs <player>
+    <gray>/authadmin reload
+
+errors:
+  player-only: '<red>Perintah ini hanya bisa dipakai pemain.'
+  not-authenticated: '<red>Kamu harus login dulu.'
+  db-error: '<red>Terjadi kesalahan pada database. Hubungi admin.'
+  unknown: '<red>Terjadi kesalahan tak dikenal. Hubungi admin.'
+
+freeze:
+  title: '<red>AKGAuth'
+  subtitle: '<yellow>Silakan login atau register'
+  login-prompt: '<yellow>Gunakan /login <password>'
+  register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+  timeout-kick: '<red>Waktu login/register habis.'
+  chat-blocked: '<red>Kamu belum login. Gunakan /login atau /register.'
+  action-blocked: '<red>Kamu belum login. Gunakan /login atau /register.'
+  kicked-other: '<red>Akun kamu login dari lokasi lain.'
+
+antibot:
+  enabled-warning: '<red>[AntiBot] Deteksi lonjakan koneksi. Registrasi akun baru ditunda.'
+  suspicious-name: '<red>Nama tidak valid menurut aturan anti-bot.'
+  ip-limit: '<red>Terlalu banyak akun dari IP kamu. Hubungi admin.'

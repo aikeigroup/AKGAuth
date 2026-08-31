@@ -1,0 +1,59 @@
+name: AKGAuth
+version: '1.0.0'
+main: net.aikeigroup.akgauth.AKGAuthPlugin
+api-version: '1.21'
+prefix: AKGAuth
+authors: [aikeigroup]
+description: Plugin autentikasi premium/cracked/Bedrock untuk Paper 26.2
+website: https://aikeigroup.net
+softdepend: [LuckPerms, floodgate, Geyser-Spigot, PlaceholderAPI, ViaVersion, packetevents]
+commands:
+  register:
+    description: Daftarkan akun baru
+    usage: /register <password> <confirm>
+    permission: akgauth.use
+  login:
+    description: Login ke akun
+    usage: /login <password> [kode-2FA]
+    permission: akgauth.use
+  changepassword:
+    description: Ganti password
+    usage: /changepassword <old> <new>
+    permission: akgauth.use
+  unregister:
+    description: Hapus akun sendiri
+    usage: /unregister <password>
+    permission: akgauth.use
+  '2fa':
+    description: Kelola two-factor authentication
+    usage: /2fa enable|disable|verify <code>
+    permission: akgauth.use
+  premium:
+    description: Verifikasi ulang status premium
+    usage: /premium confirm
+    permission: akgauth.use
+  authlink:
+    description: Tautkan akun Bedrock ke akun Java
+    usage: /authlink <username-java> <password-java>
+    permission: akgauth.use
+  sessions:
+    description: Lihat & cabut sesi aktif
+    usage: /sessions [revoke <ip>]
+    permission: akgauth.use
+  authadmin:
+    description: Perintah admin AKGAuth
+    usage: /authadmin <subcommand>
+    permission: akgauth.admin
+permissions:
+  akgauth.use:
+    description: Dapat menggunakan perintah auth dasar
+    default: true
+  akgauth.admin:
+    description: Akses perintah admin AKGAuth
+    default: op
+  akgauth.bypass:
+    description: Bypass proses login/register
+    default: op
+  akgauth.bypass.freeze:
+    description: Tidak di-freeze sebelum autentikasi
+    default: false

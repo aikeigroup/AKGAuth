@@ -1,0 +1,139 @@
+# ============================================================
+#  AKGAuth — Config utama
+#  Dokumentasi lengkap: README.md
+# ============================================================
+
+# Bahasa default (lihat folder lang/)
+language: id
+
+# ------------------------------------------------------------
+# database — koneksi & schema TERPISAH dari LuckPerms (zero-conflict)
+#   type: sqlite | mysql | mariadb | postgresql
+#   Jika mysql/mariadb/postgresql: isi host, port, database, user, password.
+#   Disarankan memakai database name BERBEDA dari LuckPerms.
+# ------------------------------------------------------------
+database:
+  type: sqlite
+  host: localhost
+  port: 3306
+  name: akgauth
+  username: root
+  password: ''
+  # prefix tabel agar tidak bentrok dengan plugin lain
+  table-prefix: auth_
+  pool:
+    maximum-pool-size: 8
+    minimum-idle: 1
+    connection-timeout-ms: 5000
+    max-lifetime-ms: 1800000
+
+# ------------------------------------------------------------
+# security — keamanan inti
+# ------------------------------------------------------------
+security:
+  # minimum & maksimum panjang password
+  password-min-length: 6
+  password-max-length: 64
+  # Argon2id (default) — pure-Java via BouncyCastle
+  password-hash: argon2id   # argon2id | bcrypt (bcrypt untuk migrasi/fallback)
+  bcrypt-strength: 10
+  # timeout (detik) sebelum pemain di-kick jika belum login/register
+  auth-timeout-seconds: 90
+  # berapa detik pemain boleh reconnect tanpa login ulang (grace period, IP sama)
+  reconnect-grace-seconds: 60
+
+  rate-limit:
+    # batas percobaan login gagal per akun+IP
+    max-failures: 5
+    # delay progresif (detik) setelah kegagalan 1..3
+    delay-base-seconds: 1
+    # lockout sementara (menit) setelah kegagalan 4/5
+    lockout-minutes: 10
+    # jika lockout terjadi >= N kali dalam 1 jam -> tandai under attack
+    attack-threshold: 3
+    attack-window-minutes: 60
+
+  anti-bot:
+    enabled: true
+    # lonjakan koneksi (join baru) per jendela detik -> aktifkan AntiBot mode
+    max-joins: 20
+    window-seconds: 10
+    # mode aktif selama N detik setelah laju kembali normal
+    cooldown-seconds: 120
+    # batas akun baru per IP
+    max-accounts-per-ip: 3
+    # IP yang dikecualikan dari batas akun per IP (warnet/NAT)
+    ip-whitelist: []
+
+# ------------------------------------------------------------
+# premium-detection
+#   mode: packet  -> verifikasi kriptografis via PacketEvents (WAJIB plugin PacketEvents)
+#         trust   -> "Trust-on-First-Use": cek nama via Mojang API, TANPA jaminan kriptografis
+# ------------------------------------------------------------
+premium-detection:
+  mode: trust
+  # cache hasil deteksi (menit)
+  cache-minutes: 1440
+  # timeout (ms) panggilan ke Mojang API / sessionserver
+  http-timeout-ms: 4000
+
+# ------------------------------------------------------------
+# sessions — remember-me / sesi aktif
+# ------------------------------------------------------------
+sessions:
+  enabled: true
+  # durasi token sesi (hari); 0 = sesi hanya bertahan selama online
+  token-ttl-days: 7
+  # kebijakan satu sesi: kick-old | deny-new | allow-multi
+  single-session-policy: kick-old
+
+# ------------------------------------------------------------
+# 2fa — two-factor authentication (TOTP, Google Authenticator)
+# ------------------------------------------------------------
+2fa:
+  enabled: true
+  # nama issuer yang tampil di aplikasi authenticator
+  issuer: AKGAuth
+
+# ------------------------------------------------------------
+# bedrock — Floodgate/Geyser
+# ------------------------------------------------------------
+bedrock:
+  enabled: true
+  # true  -> pemain Bedrock otomatis di-authenticated (tidak perlu login/register)
+  # false -> pemain Bedrock tetap wajib password (mode "wajib password" untuk Bedrock)
+  auto-authenticate: true
+  # izinkan account linking Bedrock <-> Java
+  allow-account-linking: true
+
+# ------------------------------------------------------------
+# premium — opsi akun premium
+# ------------------------------------------------------------
+premium:
+  # pemain premium boleh menyetel password cadangan (anti session-hijack)
+  allow-backup-password: true
+
+# ------------------------------------------------------------
+# commands — pengaturan perintah
+# ------------------------------------------------------------
+commands:
+  # apakah pemain boleh /unregister sendiri
+  allow-self-unregister: true
+  # apakah /register memerlukan konfirmasi password
+  require-confirm: true
+
+# ------------------------------------------------------------
+# dialogs — UI (Java: Dialog API, fallback chat/Anvil; Bedrock: Form API)
+# ------------------------------------------------------------
+dialogs:
+  # java-ui: dialog | chat   (dialog = Paper Dialog API native; chat = fallback)
+  java-ui: dialog
+  # timeout (detik) sebelum dialog login/register dianggap batal
+  dialog-timeout-seconds: 60
+
+# ------------------------------------------------------------
+# webhook — notifikasi Discord (opsional)
+# ------------------------------------------------------------
+webhook:
+  enabled: false
+  url: ''

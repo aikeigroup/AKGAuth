@@ -1,0 +1,117 @@
+# AKGAuth — English Messages (default language files live in lang/)
+# Format: MiniMessage (Adventure). Placeholders: %player%, %ip%, %minutes%, etc.
+
+prefix: '<dark_gray>[<gold>AKG<dark_gray>] <gray>'
+
+register:
+  usage: '<red>Usage: /register <password> <confirm>'
+  success: '<green>Account registered! You are now logged in.'
+  already: '<red>You are already registered. Use /login <password>.'
+  mismatch: '<red>Password confirmation does not match.'
+  too-short: '<red>Password is too short (minimum %min% characters).'
+  too-long: '<red>Password is too long (maximum %max% characters).'
+  invalid-char: '<red>Password contains invalid characters.'
+  disabled: '<red>Registration is currently disabled.'
+  captcha: '<yellow>Verification: type this number in chat: %code%'
+  captcha-wrong: '<red>Wrong verification. Please run /register again.'
+
+login:
+  usage: '<red>Usage: /login <password>'
+  success: '<green>Login successful. Welcome, %player%!'
+  not-registered: '<red>You are not registered. Use /register <password> <confirm>.'
+  wrong: '<red>Wrong password.'
+  locked: '<red>Too many failed attempts. Try again in %minutes% minutes.'
+  delay: '<yellow>Please wait %seconds% seconds before trying again.'
+  already: '<green>You are already logged in.'
+  premium-auto: '<green>Premium account verified. Auto-login successful, %player%!'
+  not-required: '<green>You do not need to log in on this server.'
+
+changepassword:
+  usage: '<red>Usage: /changepassword <old> <new>'
+  success: '<green>Password changed successfully.'
+  wrong-old: '<red>Old password is wrong.'
+
+unregister:
+  usage: '<red>Usage: /unregister <password>'
+  success: '<green>Account deleted. You have been kicked.'
+  disabled: '<red>Unregister is disabled by an admin.'
+  wrong: '<red>Wrong password.'
+
+twofa:
+  usage: '<red>Usage: /2fa enable|disable|verify <code>'
+  enabled: '<green>2FA enabled! Scan the QR/secret in your authenticator app: <gold>%secret%'
+  already-enabled: '<yellow>2FA is already enabled.'
+  disabled: '<green>2FA disabled.'
+  not-enabled: '<red>2FA is not enabled.'
+  verify-success: '<green>2FA code is valid.'
+  verify-fail: '<red>Wrong 2FA code.'
+  code-required: '<red>Usage: /2fa enable|disable|verify <code>'
+  required: '<red>Your account uses 2FA. Use: /login <password> <2FA-code>'
+  wrong-code: '<red>Wrong 2FA code.'
+
+premium:
+  confirm-success: '<green>Premium status updated: %status%'
+  not-verified: '<red>Could not verify premium status right now.'
+  status: '<yellow>Premium status of %player%: %status%'
+
+authlink:
+  usage: '<red>Usage: /authlink <java-username> <java-password>'
+  success: '<green>Bedrock account linked to %java%!'
+  failed: '<red>Failed to link account. Check username/password.'
+  not-bedrock: '<red>This command is only for Bedrock players.'
+  already-linked: '<yellow>Your Bedrock account is already linked.'
+
+sessions:
+  header: '<gold>Active sessions:'
+  entry: '<gray>%ip% <dark_gray>| <gray>%device% <dark_gray>| <gray>%expires%'
+  empty: '<gray>No active sessions.'
+  revoked: '<green>Session %ip% revoked.'
+  kick-old: '<red>Your account just logged in from another device/IP. You have been kicked.'
+  anomaly: '<red>Login detected from an unusual location. Re-verification required.'
+
+authadmin:
+  no-permission: '<red>You do not have permission.'
+  forcelogin: '<green>%player% forced to log in.'
+  unregister: '<green>Account %player% deleted.'
+  resetpassword: '<green>Password of %player% reset.'
+  setpremium: '<green>Premium status of %player% set to: %status%'
+  migrate:
+    usage: '<red>Usage: /authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>'
+    done: '<green>Migration from %source% complete. %count% accounts imported.'
+    unsupported: '<red>Unknown source %source%.'
+    no-table: '<red>Table %table% not found. Check the legacy database configuration.'
+  logs:
+    header: '<gold>Login history of %player%:'
+    entry: '<gray>%time% %result% %ip% (%device%)'
+    empty: '<gray>No login history.'
+  reload: '<green>AKGAuth configuration reloaded.'
+  help: |
+    <gold>AKGAuth admin commands:
+    <gray>/authadmin forcelogin <player>
+    <gray>/authadmin unregister <player>
+    <gray>/authadmin resetpassword <player> <newpass>
+    <gray>/authadmin setpremium <player> <true|false>
+    <gray>/authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
+    <gray>/authadmin logs <player>
+    <gray>/authadmin reload
+
+errors:
+  player-only: '<red>This command can only be used by players.'
+  not-authenticated: '<red>You must log in first.'
+  db-error: '<red>An error occurred with the database. Contact an admin.'
+  unknown: '<red>An unknown error occurred. Contact an admin.'
+
+freeze:
+  title: '<red>AKGAuth'
+  subtitle: '<yellow>Please log in or register'
+  login-prompt: '<yellow>Use /login <password>'
+  register-prompt: '<yellow>Use /register <password> <confirm>'
+  timeout-kick: '<red>Login/registration time expired.'
+  chat-blocked: '<red>You are not logged in. Use /login or /register.'
+  action-blocked: '<red>You are not logged in. Use /login or /register.'
+  kicked-other: '<red>Your account logged in from another location.'
+
+antibot:
+  enabled-warning: '<red>[AntiBot] Connection surge detected. New registrations are delayed.'
+  suspicious-name: '<red>Name rejected by anti-bot rules.'
+  ip-limit: '<red>Too many accounts from your IP. Contact an admin.'

@@ -1,0 +1,135 @@
+package net.aikeigroup.akgauth.security;
+
+import net.aikeigroup.akgauth.AKGAuthPlugin;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Rate limiting & anti-bruteforce:
+ * - batas percobaan gagal per akun+IP
+ * - delay progresif (1s, 3s, 8s...)
+ * - lockout sementara (akun+IP)
+ * - deteksi "under attack" jika lockout berulang dalam jendela waktu
+ */
+public class RateLimiter {
+
+    private final AKGAuthPlugin plugin;
+
+    private record Attempt(int failures, long lastAttemptAt, long lockedUntil) {
+        Attempt withFailure(long now) {
+            return new Attempt(failures + 1, now, lockedUntil);
+        }
+        Attempt withLockout(long until) {
+            return new Attempt(failures, lastAttemptAt, until);
+        }
+        Attempt reset() {
+            return new Attempt(0, lastAttemptAt, 0);
+        }
+    }
+
+    private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
+    private final Map<UUID, long[]> lockoutHistory = new ConcurrentHashMap<>(); // uuid -> timestamps lockout
+
+    public RateLimiter(AKGAuthPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private String key(UUID uuid, String ip) {
+        return uuid + "|" + ip;
+    }
+
+    /**
+     * @return 0 jika boleh lanjut; >0 = detik delay yang harus ditunggu; -1 = lockout aktif (menit di message).
+     */
+    public long check(UUID uuid, String ip) {
+        Attempt a = attempts.get(key(uuid, ip));
+        if (a == null) return 0;
+        long now = System.currentTimeMillis();
+        if (a.lockedUntil() > now) {
+            return -1; // lockout
+        }
+        // delay progresif setelah kegagalan 1..3
+        int f = a.failures();
+        if (f >= 1 && f <= 3) {
+            long base = plugin.getAkgauthConfig().getRateLimitDelayBaseSeconds() * 1000L;
+            long delay = base * (long) Math.pow(3, f - 1); // 1s, 3s, 9s
+            long elapsed = now - a.lastAttemptAt();
+            if (elapsed < delay) {
+                return (delay - elapsed) / 1000 + 1;
+            }
+        }
+        return 0;
+    }
+
+    public void recordFailure(UUID uuid, String ip) {
+        String k = key(uuid, ip);
+        long now = System.currentTimeMillis();
+        Attempt a = attempts.computeIfAbsent(k, x -> new Attempt(0, now, 0));
+        int max = plugin.getAkgauthConfig().getRateLimitMaxFailures();
+        int newFailures = a.failures() + 1;
+        if (newFailures >= max) {
+            long lockoutMs = plugin.getAkgauthConfig().getRateLimitLockoutMinutes() * 60_000L;
+            attempts.put(k, new Attempt(0, now, now + lockoutMs));
+            recordLockout(uuid, now);
+        } else {
+            attempts.put(k, new Attempt(newFailures, now, 0));
+        }
+    }
+
+    public void recordSuccess(UUID uuid, String ip) {
+        attempts.remove(key(uuid, ip));
+    }
+
+    private void recordLockout(UUID uuid, long now) {
+        lockoutHistory.computeIfAbsent(uuid, x -> new long[0]);
+        long[] arr = lockoutHistory.computeIfPresent(uuid, (k, v) -> {
+            long[] n = new long[v.length + 1];
+            System.arraycopy(v, 0, n, 0, v.length);
+            n[v.length] = now;
+            return n;
+        });
+        // pertahankan hanya window menit terakhir
+        long windowMs = plugin.getAkgauthConfig().getAttackWindowMinutes() * 60_000L;
+        int keep = 0;
+        for (long t : arr) {
+            if (now - t <= windowMs) keep++;
+        }
+        long[] trimmed = new long[keep];
+        int idx = 0;
+        for (long t : arr) {
+            if (now - t <= windowMs) trimmed[idx++] = t;
+        }
+        lockoutHistory.put(uuid, trimmed);
+    }
+
+    /**
+     * true jika akun "under attack" (lockout >= threshold dalam window).
+     */
+    public boolean isUnderAttack(UUID uuid) {
+        long[] arr = lockoutHistory.getOrDefault(uuid, new long[0]);
+        return arr.length >= plugin.getAkgauthConfig().getAttackThreshold();
+    }
+
+    public long getLockedMinutesRemaining(UUID uuid, String ip) {
+        Attempt a = attempts.get(key(uuid, ip));
+        if (a == null) return 0;
+        long remain = a.lockedUntil() - System.currentTimeMillis();
+        return remain > 0 ? Math.max(1, remain / 60_000 + 1) : 0;
+    }
+
+    // cleanup rutin
+    public void cleanup() {
+        long now = System.currentTimeMillis();
+        attempts.entrySet().removeIf(e -> {
+            Attempt a = e.getValue();
+            return now - a.lastAttemptAt() > 60 * 60_000L && a.lockedUntil() < now;
+        });
+    }
+
+    public String nowIso() {
+        return Instant.now().toString();
+    }
+}
