@@ -74,6 +74,45 @@ public class FloodgateHook {
         }
     }
 
+    /**
+     * Tautkan akun Bedrock ke akun Java lewat Floodgate PlayerLink API
+     * (link di level Floodgate, bukan hanya tabel internal AKGAuth),
+     * sehingga plugin lain yang membaca Floodgate juga melihat link-nya.
+     * @return true jika berhasil.
+     */
+    public boolean linkPlayer(UUID bedrockUuid, UUID javaUuid) {
+        if (!available) return false;
+        try {
+            Method link = floodgateApi.getClass().getMethod("linkPlayer", UUID.class, UUID.class);
+            Object result = link.invoke(floodgateApi, bedrockUuid, javaUuid);
+            if (result instanceof Boolean b) return b;
+            if (result instanceof java.util.concurrent.CompletableFuture<?> cf) {
+                try {
+                    return Boolean.TRUE.equals(cf.get(3, java.util.concurrent.TimeUnit.SECONDS));
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Hapus link Floodgate (jika API tersedia).
+     */
+    public boolean unlinkPlayer(UUID bedrockUuid) {
+        if (!available) return false;
+        try {
+            Method unlink = floodgateApi.getClass().getMethod("unlinkPlayer", UUID.class);
+            unlink.invoke(floodgateApi, bedrockUuid);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public void shutdown() {
         floodgateApi = null;
     }

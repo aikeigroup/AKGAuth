@@ -57,6 +57,8 @@ public class AntiBot {
     }
 
     public boolean isSuspiciousName(String name) {
+        // Nama Bedrock ber-prefix "." (contoh ".Steve") TIDAK dianggap mencurigakan (PRD 5.2)
+        if (name.startsWith(".")) return false;
         // Nama dengan banyak angka acak / kombinasi aneh
         if (name.length() >= 16) return true;
         int digits = 0;

@@ -254,6 +254,11 @@ public class AuthManager {
     public boolean linkBedrock(UUID bedrockUuid, UUID javaUuid) {
         try {
             bedrockLinkDAO.insert(bedrockUuid, javaUuid, System.currentTimeMillis());
+            // juga tautkan di level Floodgate agar terlihat plugin lain
+            var fg = plugin.getFloodgateHook();
+            if (fg != null && fg.isAvailable()) {
+                fg.linkPlayer(bedrockUuid, javaUuid);
+            }
             plugin.getServer().getPluginManager().callEvent(
                     new net.aikeigroup.akgauth.api.events.BedrockLinkEvent(
                             plugin.getServer().getPlayer(javaUuid), plugin.getServer().getPlayer(bedrockUuid)));
