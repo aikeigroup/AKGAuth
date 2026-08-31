@@ -1,5 +1,30 @@
 # Changelog AKGAuth
 
+## v1.0.6 (2026-08-31) — Mode offline default, hapus auto-detect premium
+
+Menanggapi masalah nyata: auto-detect premium via Mojang API sering timeout
+("HTTP connect timed out") dan tidak bisa diandalkan.
+
+- **Mode `offline` jadi default**: TIDAK ada HTTP Mojang otomatis saat join.
+  Semua pemain wajib login/register — tidak ada auto-login premium.
+- **Premium hanya label** via `/premium confirm` (cek manual, disimpan permanen
+  ke DB `is_premium`), TIDAK pernah auto-login.
+- **Fail-closed**: jika ada error (DB, Mojang API timeout, dll.), pemain tetap
+  wajib autentikasi — tidak ada celah.
+- Hapus seluruh path auto-login premium (`autoLoginPremium` di AuthManager &
+  PlayerListener) — dead code berbahaya dihilangkan.
+- `config.yml` mode default `offline`; mode `trust` hanya untuk label saat
+  `/premium confirm`; mode `packet` tetap dinonaktifkan.
+
+## v1.0.5 (2026-08-31) — Fix kritis SQLite native shade
+
+- Hapus relokasi shade `org.sqlite` — driver SQLite mengekstrak library native
+  dari path hardcoded `/org/sqlite/native/...`; relokasi mematahkan loading
+  `.so` dan menyebabkan `UnsatisfiedLinkError` / "Failed to initialize pool"
+  saat plugin di-enable.
+- `org.sqlite` di-shade di package asli (konsisten dengan `org.slf4j`).
+- Verifikasi: `libsqlitejdbc.so` kembali ke `org/sqlite/native/...`.
+
 ## v1.0.4 (2026-08-31) — Audit keamanan menyeluruh (pass 1-4)
 
 Audit ulang baris-per-baris seluruh kode; semua temuan diperbaiki:

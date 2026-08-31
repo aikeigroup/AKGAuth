@@ -352,11 +352,25 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             return true;
         }
         // verifikasi ulang manual (async HTTP, lalu kembali ke main thread)
-        // KEAMANAN: hasil cek nama via Mojang API (trust) TIDAK membuktikan pemilik akun,
-        // jadi TIDAK pernah auto-login dari sini. Hanya memperbarui label status premium.
+        // KEAMANAN: hasil cek nama via Mojang API hanyalah LABEL status premium —
+        // TIDAK membuktikan kepemilikan akun, jadi TIDAK PERNAH auto-login.
+        // Hasil disimpan permanen ke database (is_premium) sebagai label.
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             boolean premium = plugin.getPremiumDetection().isPremiumName(player.getName());
             plugin.getPremiumDetection().cacheResult(player.getUniqueId(), premium);
+            try {
+                // Simpan permanen (buat record jika belum ada)
+                var row = plugin.getAuthManager().getPlayerDAO().findByUuid(player.getUniqueId());
+                long now = System.currentTimeMillis();
+                if (row.isEmpty()) {
+                    plugin.getAuthManager().getPlayerDAO().insert(new net.aikeigroup.akgauth.database.PlayerDAO.PlayerRow(
+                            player.getUniqueId(), player.getName(), null, premium, premium ? now : 0, now, now));
+                } else {
+                    plugin.getAuthManager().getPlayerDAO().setPremium(player.getUniqueId(), premium, now);
+                }
+            } catch (SQLException e) {
+                plugin.getLogger().warning("Gagal simpan status premium " + player.getName() + ": " + e.getMessage());
+            }
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 plugin.getAuthManager().setPremiumStatus(player.getUniqueId(), premium);
                 lang.send(player, "premium.confirm-success", "status", premium ? "premium" : "cracked");

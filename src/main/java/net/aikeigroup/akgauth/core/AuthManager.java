@@ -274,41 +274,6 @@ public class AuthManager {
         }
     }
 
-    // ---------- Premium auto-login ----------
-
-    /**
-     * Auto-login untuk pemain premium yang terverifikasi (kriptografis atau trust).
-     */
-    public boolean autoLoginPremium(UUID uuid, String username, String ip, String device) {
-        // Operasi ini menyentuh main thread (getPlayer + callEvent). Jika dipanggil
-        // dari thread lain, lempar IllegalStateException agar bug langsung terlihat.
-        if (!plugin.getServer().isPrimaryThread()) {
-            throw new IllegalStateException("autoLoginPremium harus dipanggil dari main thread");
-        }
-        try {
-            long now = System.currentTimeMillis();
-            java.util.Optional<PlayerDAO.PlayerRow> opt = playerDAO.findByUuid(uuid);
-            if (opt.isEmpty()) {
-                playerDAO.insert(new PlayerDAO.PlayerRow(uuid, username, null, true, now, now, now));
-            } else {
-                playerDAO.touchLogin(uuid, username, now);
-                playerDAO.setPremium(uuid, true, now);
-            }
-            plugin.getSessionManager().createSession(uuid, ip, device);
-            logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
-            authenticated.put(uuid, true);
-            premiumStatus.put(uuid, true);
-
-            Player player = plugin.getServer().getPlayer(uuid);
-            plugin.getServer().getPluginManager().callEvent(
-                    new net.aikeigroup.akgauth.api.events.PlayerAuthenticatedEvent(player, true));
-            return true;
-        } catch (SQLException e) {
-            plugin.getLogger().severe("Gagal auto-login premium " + username + ": " + e.getMessage());
-            return false;
-        }
-    }
-
     // ---------- Bedrock ----------
 
     public boolean isBedrockLinked(UUID bedrockUuid) {

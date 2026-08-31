@@ -140,7 +140,7 @@ public class Config {
 
     // --- Premium detection ---
     public String getPremiumMode() {
-        return c.getString("premium-detection.mode", "trust").toLowerCase();
+        return c.getString("premium-detection.mode", "offline").toLowerCase();
     }
 
     public int getPremiumCacheMinutes() {

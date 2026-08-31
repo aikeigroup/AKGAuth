@@ -125,9 +125,10 @@ Plugin mendeteksi tabel otomatis dan mengimpor UUID/username/password-hash. Hash
 
 ## Keamanan yang perlu diketahui
 
-- **Mode `trust` TIDAK 100% anti-pemalsuan nama** (cek nama via Mojang API saja). Untuk jaminan kriptografis, pasang PacketEvents dan set `premium-detection.mode: packet` — **catatan: mode `packet` masih eksperimental**, uji di server test dulu.
+- **Premium detection default `offline`**: tidak ada auto-detect otomatis saat join — semua pemain wajib login/register. Status premium hanya label dari `/premium confirm` (cek manual ke Mojang API, disimpan permanen) dan **tidak pernah auto-login**. Ini menghindari masalah timeout Mojang API dan false-positive.
 - Plugin adalah **lapisan tambahan** anti-bot/brute-force; untuk DDoS level jaringan tetap perlu proteksi hosting/proxy (lihat `PRD.md` §13).
 - Setiap koneksi baru dianggap belum login (status tidak diwariskan), auto-login via sesi hanya jika **IP cocok** — aman dari skenario pencurian sesi lintas IP (PRD §13.5).
+- **Fail-closed**: jika terjadi error apa pun (DB, Mojang API timeout, dll.), pemain tetap wajib autentikasi — tidak ada celah bypass.
 - Sebelum auth selesai pemain **di-freeze total**: tidak bisa gerak, chat, interaksi, damage, pickup item, atau buka inventory (kecuali UI auth), **tidak bisa drop item** (tombol Q maupun shift-click).
 - Pemain yang belum login **mendapat effect blindness** (buta total) dan **disembunyikan dari pemain lain** (dan pemain lain disembunyikan darinya) sampai auth selesai. Berbasis UUID — aman untuk pemain Bedrock ber-prefix "." (Geyser).
 - Hashing password dijalankan async agar tidak membekukan server saat banyak login bersamaan.

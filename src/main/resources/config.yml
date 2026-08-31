@@ -67,14 +67,16 @@ security:
 
 # ------------------------------------------------------------
 # premium-detection
-#   mode: trust -> "Trust-on-First-Use": cek nama via Mojang API, TANPA jaminan
-#                  kriptografis (pemain premium tetap wajib password — aman).
-#   CATATAN: mode "packet" (verifikasi kriptografis via PacketEvents) saat ini
-#   DINONAKTIFKAN karena handshake-nya belum stabil dan bisa menggantung login.
-#   Plugin selalu memakai trust.
+#   mode: offline -> DEFAULT & DIREKOMENDASIKAN. Tidak ada auto-detect otomatis.
+#                    Semua pemain wajib login/register. Status premium hanya
+#                    label dari /premium confirm (disimpan permanen) dan TIDAK
+#                    pernah auto-login. Anti timeout/false-positive.
+#   mode: trust   -> cek nama via Mojang API saat /premium confirm (label saja,
+#                    TIDAK auto-login). Auto-detect saat join TIDAK dipakai.
+#   CATATAN: mode "packet" (kriptografis) DINONAKTIFKAN (handshake belum stabil).
 # ------------------------------------------------------------
 premium-detection:
-  mode: trust
+  mode: offline
   # cache hasil deteksi (menit)
   cache-minutes: 1440
   # timeout (ms) panggilan ke Mojang API / sessionserver

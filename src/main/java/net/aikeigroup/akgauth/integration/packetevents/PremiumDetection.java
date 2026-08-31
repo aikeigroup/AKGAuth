@@ -93,16 +93,23 @@ public class PremiumDetection {
     public String getEffectiveMode() {
         String mode = plugin.getAkgauthConfig().getPremiumMode();
         // Mode packet TIDAK PERNAH efektif (handshake belum stabil / menggantung login).
-        // Selalu fallback ke trust. Lihat registerPacketListener().
+        // Mode trust (auto-detect via Mojang API saat join) TIDAK dipakai sebagai
+        // dasar auto-login — bisa timeout/gagal dan berisiko. Default: offline
+        // (semua pemain wajib login/register; premium hanya via /premium confirm).
         if (mode.equals("packet")) {
             if (!packetModeWarned) {
                 packetModeWarned = true;
-                plugin.getLogger().warning("premium-detection.mode di-set 'packet' tapi mode ini dinonaktifkan "
-                        + "(handshake belum stabil). Memakai 'trust'.");
+                plugin.getLogger().warning("premium-detection.mode 'packet' dinonaktifkan (handshake belum stabil). "
+                        + "Memakai 'offline'.");
             }
+            return "offline";
+        }
+        if (mode.equals("trust")) {
+            // trust masih diizinkan untuk LABEL status premium, tapi TIDAK pernah
+            // auto-login (lihat PlayerListener). Fail-closed: error -> bukan premium.
             return "trust";
         }
-        return mode;
+        return "offline"; // offline | apa pun yang tidak dikenal -> offline (aman)
     }
 
     /**

@@ -26,7 +26,6 @@ import java.net.InetSocketAddress;
 import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Listener utama alur auth (pola AuthMe-style per PRD 12.10):
@@ -53,7 +52,7 @@ public class PlayerListener implements Listener {
         }
     }
 
-    // ---------- Pre-login: deteksi premium (trust mode) & anti-bot ----------
+    // ---------- Pre-login: anti-bot (TANPA auto-detect premium) ----------
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
@@ -66,14 +65,8 @@ public class PlayerListener implements Listener {
             return;
         }
 
-        // Deteksi premium mode trust: lakukan async, simpan hasil via cache
-        if (plugin.getPremiumDetection().getEffectiveMode().equals("trust")) {
-            UUID uuid = event.getUniqueId();
-            CompletableFuture.runAsync(() -> {
-                boolean premium = plugin.getPremiumDetection().isPremiumName(name);
-                plugin.getPremiumDetection().cacheResult(uuid, premium);
-            });
-        }
+        // Tidak ada HTTP Mojang otomatis di pre-login (mode offline default).
+        // Premium hanya via /premium confirm manual — fail-closed & anti timeout.
     }
 
     // ---------- Join: freeze & tampilkan prompt ----------
@@ -125,57 +118,32 @@ public class PlayerListener implements Listener {
             return;
         }
 
-        // Deteksi premium: hasil dari cache (trust) atau PacketEvents (kriptografis)
+        // Status premium: baca dari database (hasil /premium confirm yang tersimpan),
+        // atau dari cache deteksi trust. TIDAK PERNAH dipakai untuk auto-login.
+        // Fail-closed: jika tidak ada data / error, anggap bukan premium.
         boolean premium = false;
         Boolean cached = plugin.getPremiumDetection().getCachedResult(uuid);
         if (cached != null) {
             premium = cached;
+        } else {
+            // fallback: status tersimpan di DB (dari /premium confirm sebelumnya)
+            try {
+                java.util.Optional<PlayerDAO.PlayerRow> row = am.getPlayerDAO().findByUuid(uuid);
+                if (row.isPresent()) premium = row.get().premium();
+            } catch (SQLException ignored) {
+                // error DB -> fail-closed: bukan premium
+            }
         }
-        // Jika mode trust dan cache belum siap (async pre-login masih jalan),
-        // JANGAN panggil HTTP sinkron di main thread. Tampilkan prompt dulu;
-        // hasil async akan diproses setelah join.
-        boolean pendingTrustCheck = !cached
-                && plugin.getPremiumDetection().getEffectiveMode().equals("trust");
         am.setPremiumStatus(uuid, premium);
 
-        // PRD 5.9: beri tahu plugin lain status premium terdeteksi
+        // PRD 5.9: beri tahu plugin lain status premium (label saja)
         plugin.getServer().getPluginManager().callEvent(
                 new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, premium));
 
-        // AUTO-LOGIN PREMIUM TANPA PASSWORD HANYA BOLEH pada mode packet
-        // (verifikasi kriptografis ke sessionserver.mojang.com — PRD 5.1).
-        // Pada mode trust, hasil deteksi hanyalah "nama terdaftar premium" —
-        // TIDAK membuktikan pemilik akun, jadi pemain TETAP wajib password.
-        boolean isPacketMode = plugin.getPremiumDetection().getEffectiveMode().equals("packet");
-        if (premium && isPacketMode && !hasBackupPassword(player) && plugin.getAkgauthConfig().isAllowBackupPassword()) {
-            autoLoginPremium(player, "premium");
-            return;
-        }
-
-        // Jika cache trust belum siap: tampilkan prompt, lalu auto-login saat hasil tiba
-        // HANYA jika mode packet (kriptografis). Mode trust tidak pernah auto-login.
-        if (pendingTrustCheck && isPacketMode) {
-            freeze(player);
-            boolean mustRegister = !am.isRegistered(uuid);
-            plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
-            plugin.getServer().getPluginManager().callEvent(
-                    new net.aikeigroup.akgauth.api.events.PlayerPreAuthEvent(player));
-            scheduleTimeoutKick(player);
-            // proses ulang ketika hasil deteksi async selesai
-            plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, () -> {
-                Boolean result = plugin.getPremiumDetection().getCachedResult(uuid);
-                if (result != null && result) {
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        Player p = plugin.getServer().getPlayer(uuid);
-                        if (p == null || !p.isOnline()) return;
-                        if (plugin.getAuthManager().isAuthenticated(uuid)) return;
-                        if (hasBackupPassword(p)) return; // tetap wajib password
-                        autoLoginPremium(p, "premium");
-                    });
-                }
-            }, 40L);
-            return;
-        }
+        // KEAMANAN: TIDAK ADA auto-login premium di sini. Semua pemain (premium
+        // maupun tidak) wajib melewati login/register — premium hanya label.
+        // (Auto-login premium hanya mungkin di masa depan via verifikasi
+        // kriptografis packet yang saat ini dinonaktifkan.)
 
         // Grace period reconnect (IP sama) -> auto-login via sesi
         if (trySessionAutoLogin(player)) {
@@ -204,13 +172,6 @@ public class PlayerListener implements Listener {
         } catch (SQLException e) {
             return false;
         }
-    }
-
-    private void autoLoginPremium(Player player, String via) {
-        plugin.getAuthManager().autoLoginPremium(player.getUniqueId(), player.getName(),
-                ipOf(player), "java");
-        unfreeze(player);
-        player.sendMessage(plugin.getLang().prefixed("login.premium-auto", "player", player.getName()));
     }
 
     private boolean trySessionAutoLogin(Player player) {
