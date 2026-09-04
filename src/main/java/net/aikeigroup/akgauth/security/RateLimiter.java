@@ -129,25 +129,25 @@ public class RateLimiter {
     }
 
     private void recordLockout(UUID uuid, long now) {
-        lockoutHistory.computeIfAbsent(uuid, x -> new long[0]);
-        long[] arr = lockoutHistory.computeIfPresent(uuid, (k, v) -> {
-            long[] n = new long[v.length + 1];
-            System.arraycopy(v, 0, n, 0, v.length);
-            n[v.length] = now;
-            return n;
-        });
-        // pertahankan hanya window menit terakhir
         long windowMs = attackWindowMinutes() * 60_000L;
-        int keep = 0;
-        for (long t : arr) {
-            if (now - t <= windowMs) keep++;
-        }
-        long[] trimmed = new long[keep];
-        int idx = 0;
-        for (long t : arr) {
-            if (now - t <= windowMs) trimmed[idx++] = t;
-        }
-        lockoutHistory.put(uuid, trimmed);
+        lockoutHistory.compute(uuid, (k, v) -> {
+            long[] base = (v == null ? new long[0] : v);
+            long[] n = new long[base.length + 1];
+            System.arraycopy(base, 0, n, 0, base.length);
+            n[base.length] = now;
+
+            // pertahankan hanya window menit terakhir
+            int keep = 0;
+            for (long t : n) {
+                if (now - t <= windowMs) keep++;
+            }
+            long[] trimmed = new long[keep];
+            int idx = 0;
+            for (long t : n) {
+                if (now - t <= windowMs) trimmed[idx++] = t;
+            }
+            return trimmed;
+        });
     }
 
     /**

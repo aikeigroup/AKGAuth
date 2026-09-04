@@ -129,12 +129,24 @@ public class Database {
                         "  totp_secret VARCHAR(128) NOT NULL," +
                         "  enabled BOOLEAN NOT NULL DEFAULT FALSE" +
                         ")",
+                "CREATE TABLE IF NOT EXISTS " + p + "ip_history (" +
+                        "  id INTEGER PRIMARY KEY " + autoIncrement + "," +
+                        "  uuid " + uuidType + " NOT NULL," +
+                        "  username VARCHAR(32) NOT NULL," +
+                        "  ip VARCHAR(64) NOT NULL," +
+                        "  first_seen BIGINT NOT NULL," +
+                        "  last_seen BIGINT NOT NULL," +
+                        "  login_count INTEGER NOT NULL DEFAULT 1" +
+                        ")",
                 // Catatan: MySQL 8 TIDAK mendukung "CREATE INDEX IF NOT EXISTS".
                 // Index dibuat tanpa IF NOT EXISTS dan error "already exists" ditangani
                 // secara portabel (di-ignore) — aman karena hanya dijalankan saat startup.
                 "CREATE INDEX idx_" + p + "players_username ON " + p + "players(username)",
                 "CREATE INDEX idx_" + p + "sessions_token ON " + p + "sessions(token)",
-                "CREATE INDEX idx_" + p + "logs_uuid ON " + p + "login_logs(uuid)"
+                "CREATE INDEX idx_" + p + "logs_uuid ON " + p + "login_logs(uuid)",
+                "CREATE INDEX idx_" + p + "iphist_uuid ON " + p + "ip_history(uuid)",
+                "CREATE INDEX idx_" + p + "iphist_ip ON " + p + "ip_history(ip)",
+                "CREATE INDEX idx_" + p + "iphist_user ON " + p + "ip_history(username)"
         };
 
         try (Connection conn = getConnection(); Statement st = conn.createStatement()) {

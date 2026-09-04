@@ -94,8 +94,9 @@ Path = path di `lang/<bahasa>.yml`. Setelah edit: `/authadmin reload` (tanpa res
 
 | Perintah | Fungsi |
 |---|---|
-| `/register <pass> <confirm>` | Daftar akun baru |
-| `/login <pass> [2fa]` | Login |
+| `/register <pass> <confirm-pass>` (alias `/reg`) | Daftar akun baru |
+| `/login <pass> [2fa]` (alias `/l`) | Login |
+| `/logout` | Keluar dari akun & cabut semua sesi aktif |
 | `/changepassword <old> <new>` | Ganti password |
 | `/unregister <pass>` | Hapus akun sendiri (opsional) |
 | `/2fa enable\|disable\|verify <code>` | Kelola 2FA |
@@ -107,11 +108,15 @@ Path = path di `lang/<bahasa>.yml`. Setelah edit: `/authadmin reload` (tanpa res
 
 ```
 /authadmin forcelogin <player>
+/authadmin logout <player>
+/authadmin logoutall
 /authadmin unregister <player>
 /authadmin resetpassword <player> <newpass>
 /authadmin setpremium <player> <true|false>
 /authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
 /authadmin logs <player>
+/authadmin alts <player|ip>
+/authadmin iphistory <player>
 /authadmin reload
 ```
 

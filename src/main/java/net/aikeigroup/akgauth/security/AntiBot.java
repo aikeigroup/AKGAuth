@@ -84,11 +84,33 @@ public class AntiBot {
         if (plugin.getAkgauthConfig().getIpWhitelist().contains(ip)) return true;
         int max = plugin.getAkgauthConfig().getMaxAccountsPerIp();
         if (max <= 0) return true; // 0/negatif = tanpa batas
-        int count = registrationsPerIp.getOrDefault(ip, 0);
-        if (count >= max) return false;
-        registrationsPerIp.put(ip, count + 1);
-        ipLastSeen.put(ip, System.currentTimeMillis());
-        return true;
+
+        // Cek database histori IP (persisten lintas restart server)
+        if (plugin.getAuthManager() != null && plugin.getAuthManager().getIpHistoryDAO() != null) {
+            try {
+                int dbCount = plugin.getAuthManager().getIpHistoryDAO().countAccountsByIp(ip);
+                if (dbCount >= max) {
+                    return false;
+                }
+            } catch (Throwable ignored) {
+                // fallback ke in-memory jika DB belum siap
+            }
+        }
+
+        // compute atomik: cegah race antar-thread (mis. dua register
+        // dari IP sama via proxy/Geyser) yang bisa melebihi batas.
+        Integer[] count = {null};
+        registrationsPerIp.compute(ip, (k, v) -> {
+            int cur = (v == null ? 0 : v);
+            if (cur >= max) {
+                count[0] = cur; // sudah penuh -> tolak
+                return v;       // jangan tambah
+            }
+            count[0] = cur + 1;
+            ipLastSeen.put(ip, System.currentTimeMillis());
+            return cur + 1;
+        });
+        return count[0] != null && count[0] <= max;
     }
 
     public void cleanup() {

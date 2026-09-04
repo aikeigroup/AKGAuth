@@ -27,12 +27,19 @@ public class PremiumDetection {
 
     private final AKGAuthPlugin plugin;
     private final HttpClient httpClient;
-    private final ConcurrentHashMap<String, Boolean> nameCache = new ConcurrentHashMap<>();
+    // name -> (hasil, timestamp) — TTL memakai premium-detection.cache-minutes
+    private final ConcurrentHashMap<String, CachedPremium> nameCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Boolean> verifiedCache = new ConcurrentHashMap<>();
     private boolean packetEventsActive = false;
     private boolean packetListenerRegistered = false;
     private boolean packetModeWarned = false;
     private PacketEventsLoginListener loginListener;
+
+    private record CachedPremium(boolean premium, long cachedAt) {
+        boolean isFresh(long ttlMs) {
+            return System.currentTimeMillis() - cachedAt <= ttlMs;
+        }
+    }
 
     public PremiumDetection(AKGAuthPlugin plugin) {
         this.plugin = plugin;
@@ -122,8 +129,13 @@ public class PremiumDetection {
         if (name == null || name.isEmpty()) return false;
         // Username Java: 1-16 karakter, [A-Za-z0-9_]; Bedrock bisa ber-spasi/prefix "."
         if (!name.matches("[A-Za-z0-9_]{1,16}")) return false;
-        Boolean cached = nameCache.get(name.toLowerCase());
-        if (cached != null) return cached;
+        long ttlMs = plugin.getAkgauthConfig().getPremiumCacheMinutes() * 60_000L;
+        CachedPremium cached = nameCache.get(name.toLowerCase());
+        if (cached != null && cached.isFresh(ttlMs)) return cached.premium();
+        if (cached != null && !cached.isFresh(ttlMs)) {
+            // cache basi -> hapus agar hasil baru bisa diambil
+            nameCache.remove(name.toLowerCase());
+        }
 
         try {
             String url = "https://api.mojang.com/users/profiles/minecraft/" + name;
@@ -133,7 +145,7 @@ public class PremiumDetection {
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             boolean premium = resp.statusCode() == 200 && resp.body() != null && resp.body().contains("id");
-            nameCache.put(name.toLowerCase(), premium);
+            nameCache.put(name.toLowerCase(), new CachedPremium(premium, System.currentTimeMillis()));
             return premium;
         } catch (IOException | InterruptedException e) {
             // Mojang API down/rate-limited -> pakai status terakhir diketahui (default tidak premium)

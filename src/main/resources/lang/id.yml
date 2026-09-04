@@ -4,7 +4,7 @@
 prefix: '<dark_gray>[<gold>AKG<dark_gray>] <gray>'
 
 register:
-  usage: '<red>Gunakan: /register <password> <confirm>'
+  usage: '<red>Gunakan: /register <password> <konfirmasi-password>'
   success: '<green>Akun berhasil didaftarkan! Kamu sekarang login.'
   already: '<red>Kamu sudah terdaftar. Gunakan /login <password>.'
   mismatch: '<red>Konfirmasi password tidak cocok.'
@@ -12,19 +12,22 @@ register:
   too-long: '<red>Password terlalu panjang (maksimal %max% karakter).'
   invalid-char: '<red>Password mengandung karakter tidak valid.'
   disabled: '<red>Registrasi sedang dinonaktifkan.'
-  captcha: '<yellow>Verifikasi: ketik angka berikut di chat: %code%'
-  captcha-wrong: '<red>Verifikasi salah. Silakan ulangi /register.'
+  captcha: '<yellow>Verifikasi: ketik /login <gold>%code%<yellow> untuk melanjutkan'
+  captcha-wrong: '<red>Verifikasi salah. Coba lagi.'
 
 login:
   usage: '<red>Gunakan: /login <password>'
   success: '<green>Login berhasil. Selamat datang, %player%!'
-  not-registered: '<red>Kamu belum terdaftar. Gunakan /register <password> <confirm>.'
+  not-registered: '<red>Kamu belum terdaftar. Gunakan /register <password> <konfirmasi-password>.'
   wrong: '<red>Password salah.'
   locked: '<red>Terlalu banyak percobaan gagal. Coba lagi dalam %minutes% menit.'
   delay: '<yellow>Silakan tunggu %seconds% detik sebelum mencoba lagi.'
   already: '<green>Kamu sudah login.'
   premium-auto: '<green>Akun premium terverifikasi. Auto-login berhasil, %player%!'
   not-required: '<green>Kamu tidak perlu login di server ini.'
+
+logout:
+  success: '<green>Kamu berhasil logout. Semua sesi aktif dicabut.'
 
 changepassword:
   usage: '<red>Gunakan: /changepassword <old> <new>'
@@ -40,6 +43,7 @@ unregister:
 twofa:
   usage: '<red>Gunakan: /2fa enable|disable|verify <code>'
   enabled: '<green>2FA diaktifkan! Scan QR/secret berikut di aplikasi authenticator: <gold>%secret%'
+  qr: '<gray>QR Code: %qr%'
   already-enabled: '<yellow>2FA sudah aktif.'
   disabled: '<green>2FA dinonaktifkan.'
   not-enabled: '<red>2FA tidak aktif.'
@@ -50,6 +54,7 @@ twofa:
   wrong-code: '<red>Kode 2FA salah.'
 
 premium:
+  disabled: '<yellow>Fitur autentikasi premium otomatis dinonaktifkan demi keamanan. Semua pemain wajib login menggunakan password.'
   confirm-success: '<green>Status premium diperbarui: %status%'
   not-verified: '<red>Tidak bisa memverifikasi status premium sekarang.'
   status: '<yellow>Status premium %player%: %status%'
@@ -71,7 +76,12 @@ sessions:
 
 authadmin:
   no-permission: '<red>Kamu tidak punya izin.'
+  not-found: '<red>Pemain %player% tidak ditemukan di database.'
   forcelogin: '<green>%player% dipaksa login.'
+  logout: '<green>%player% di-force logout.'
+  logoutall: '<green>%count% pemain di-force logout.'
+  logoutall-empty: '<gray>Tidak ada pemain online untuk di-logout.'
+  logout-kick: '<red>Akun kamu di-logout oleh admin. Silakan login ulang.'
   unregister: '<green>Akun %player% dihapus.'
   resetpassword: '<green>Password %player% direset.'
   setpremium: '<green>Status premium %player% diset: %status%'
@@ -84,15 +94,27 @@ authadmin:
     header: '<gold>Riwayat login %player%:'
     entry: '<gray>%time% %result% %ip% (%device%)'
     empty: '<gray>Tidak ada riwayat login.'
+  alts:
+    header: '<gold>Akun alt terhubung untuk <yellow>%player% <gray>(%count% akun):'
+    entry: '<gray>- <yellow>%username% <gray>(IP: %ip%, Terakhir: %last_seen%)'
+    empty: '<gray>Tidak ada akun alt yang terhubung untuk %player%.'
+  iphistory:
+    header: '<gold>Riwayat IP permanen untuk <yellow>%player% <gray>(%count% IP):'
+    entry: '<gray>- <aqua>%ip% <gray>(Total login: %count%x, Awal: %first%, Terakhir: %last%)'
+    empty: '<gray>Tidak ada riwayat IP tercatat untuk %player%.'
   reload: '<green>Konfigurasi AKGAuth dimuat ulang.'
   help: |
     <gold>Perintah admin AKGAuth:
     <gray>/authadmin forcelogin <player>
+    <gray>/authadmin logout <player>
+    <gray>/authadmin logoutall
     <gray>/authadmin unregister <player>
     <gray>/authadmin resetpassword <player> <newpass>
     <gray>/authadmin setpremium <player> <true|false>
     <gray>/authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
     <gray>/authadmin logs <player>
+    <gray>/authadmin alts <player|ip>
+    <gray>/authadmin iphistory <player>
     <gray>/authadmin reload
 
 errors:
@@ -105,7 +127,7 @@ freeze:
   title: '<red>AKGAuth'
   subtitle: '<yellow>Silakan login atau register'
   login-prompt: '<yellow>Gunakan /login <password>'
-  register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+  register-prompt: '<yellow>Gunakan /register <password> <konfirmasi-password>'
   timeout-kick: '<red>Waktu login/register habis.'
   chat-blocked: '<red>Kamu belum login. Gunakan /login atau /register.'
   action-blocked: '<red>Kamu belum login. Gunakan /login atau /register.'

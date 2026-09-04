@@ -3,6 +3,7 @@ package net.aikeigroup.akgauth.core;
 import net.aikeigroup.akgauth.AKGAuthPlugin;
 import net.aikeigroup.akgauth.auth.PasswordHasher;
 import net.aikeigroup.akgauth.database.BedrockLinkDAO;
+import net.aikeigroup.akgauth.database.IpHistoryDAO;
 import net.aikeigroup.akgauth.database.LogDAO;
 import net.aikeigroup.akgauth.database.PlayerDAO;
 import net.aikeigroup.akgauth.database.SessionDAO;
@@ -34,9 +35,14 @@ public class AuthManager {
     private final PlayerDAO playerDAO;
     private final LogDAO logDAO;
     private final BedrockLinkDAO bedrockLinkDAO;
+    private final IpHistoryDAO ipHistoryDAO;
     private final Map<UUID, Boolean> authenticated = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> bedrockPlayers = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> premiumStatus = new ConcurrentHashMap<>();
+    // Cache "sudah terdaftar?" (passwordHash != null) per UUID.
+    // Dipakai agar isRegistered() TIDAK melakukan query SQL di main thread.
+    // Di-invalidate saat register/unregister/reset-password (opsi admin).
+    private final Map<UUID, Boolean> registeredCache = new ConcurrentHashMap<>();
 
     public AuthManager(AKGAuthPlugin plugin) {
         this.plugin = plugin;
@@ -44,6 +50,7 @@ public class AuthManager {
         this.playerDAO = new PlayerDAO(plugin);
         this.logDAO = new LogDAO(plugin);
         this.bedrockLinkDAO = new BedrockLinkDAO(plugin);
+        this.ipHistoryDAO = new IpHistoryDAO(plugin);
     }
 
     public PasswordHasher getHasher() {
@@ -56,12 +63,38 @@ public class AuthManager {
         return authenticated.getOrDefault(uuid, false);
     }
 
+    /**
+     * Cek apakah pemain sudah terdaftar (punya password). Memakai cache in-memory
+     * agar TIDAK memblokir main thread dengan query SQL. Cache di-refresh saat
+     * register/unregister/reset via invalidateRegistered().
+     */
     public boolean isRegistered(UUID uuid) {
+        Boolean cached = registeredCache.get(uuid);
+        if (cached != null) return cached;
+        boolean reg;
         try {
-            return playerDAO.findByUuid(uuid).map(p -> p.passwordHash() != null).orElse(false);
+            reg = playerDAO.findByUuid(uuid).map(p -> p.passwordHash() != null).orElse(false);
         } catch (SQLException e) {
-            return false;
+            reg = false;
         }
+        registeredCache.put(uuid, reg);
+        return reg;
+    }
+
+    /**
+     * Invalidate cache "terdaftar" — panggil setelah register sukses, unregister,
+     * atau reset-password oleh admin, agar status langsung konsisten.
+     */
+    public void invalidateRegistered(UUID uuid) {
+        registeredCache.remove(uuid);
+    }
+
+    /**
+     * Set nilai cache "terdaftar" langsung (dipakai preload async di
+     * AsyncPlayerPreLoginEvent agar title/prompt benar sejak join pertama).
+     */
+    public void setRegisteredCached(UUID uuid, boolean registered) {
+        registeredCache.put(uuid, registered);
     }
 
     public boolean isBedrock(UUID uuid) {
@@ -88,6 +121,10 @@ public class AuthManager {
         authenticated.remove(uuid);
         bedrockPlayers.remove(uuid);
         premiumStatus.remove(uuid);
+        // Cache "terdaftar" TIDAK dihapus di sini: sudah di-preload fresh di
+        // AsyncPlayerPreLoginEvent (thread async) supaya title/prompt freeze
+        // benar sejak awal. Cache hanya di-invalidate saat register/unregister/
+        // reset-password (perubahan status persisten).
     }
 
     public void markAuthenticated(UUID uuid) {
@@ -145,13 +182,27 @@ public class AuthManager {
     public void loginAsync(UUID uuid, String username, String password, String twoFactorCode,
                            String ip, String device, java.util.function.Consumer<AuthResult> callback) {
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            // login() TIDAK boleh menyentuh map status (authenticated/premiumStatus) —
+            // semua update status dilakukan di main thread di bawah, sehingga tidak ada
+            // race dengan isAuthenticated()/getPremiumStatus() yang dipanggil main thread.
             AuthResult result = login(uuid, username, password, twoFactorCode, ip, device);
-            boolean premium = Boolean.TRUE.equals(premiumStatus.get(uuid));
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (result == AuthResult.SUCCESS) {
+                    // PRD 13.4 single-session: kick-old -> kick koneksi duplikat lain
+                    // DIPANGGIL SEBELUM markAuthenticated, supaya bisa membedakan
+                    // koneksi mana yang baru login (yang ini) vs yang lama (frozen).
+                    enforceSingleSession(uuid, ip);
+                    authenticated.put(uuid, true);
+                    try {
+                        java.util.Optional<PlayerDAO.PlayerRow> row = playerDAO.findByUuid(uuid);
+                        row.ifPresent(r -> premiumStatus.put(uuid, r.premium()));
+                    } catch (SQLException e) {
+                        premiumStatus.remove(uuid);
+                    }
                     // PRD 13.4 single-session: kick-old -> kick pemain yang masih online
                     enforceSingleSession(uuid, ip);
                     // event API (wajib main thread)
+                    boolean premium = Boolean.TRUE.equals(premiumStatus.get(uuid));
                     plugin.getServer().getPluginManager().callEvent(
                             new net.aikeigroup.akgauth.api.events.PlayerAuthenticatedEvent(
                                     plugin.getServer().getPlayer(uuid), premium));
@@ -187,6 +238,7 @@ public class AuthManager {
                             uuid, username, hasher.hash(password), premium,
                             premium ? now : 0, now, now));
                     logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
+                    ipHistoryDAO.recordLogin(uuid, username, ip);
                     ok = true;
                 }
             } catch (SQLException e) {
@@ -196,6 +248,7 @@ public class AuthManager {
             final boolean success = ok;
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (success) {
+                    registeredCache.put(uuid, true);
                     authenticated.put(uuid, true);
                     premiumStatus.put(uuid, premium);
                     // event API (wajib main thread)
@@ -265,8 +318,10 @@ public class AuthManager {
             }
 
             logDAO.insert(uuid, username, ip, now, "SUCCESS", device);
-            authenticated.put(uuid, true);
-            premiumStatus.put(uuid, row.premium());
+            ipHistoryDAO.recordLogin(uuid, username, ip);
+            // Catatan: authenticated/premiumStatus TIDAK di-update di sini —
+            // login() dijalankan di thread async, sedangkan map status hanya
+            // boleh di-update dari main thread (lihat loginAsync).
             return AuthResult.SUCCESS;
         } catch (SQLException e) {
             plugin.getLogger().severe("Gagal login " + username + ": " + e.getMessage());
@@ -313,22 +368,25 @@ public class AuthManager {
     // ---------- Sesi ----------
 
     /**
-     * PRD 13.4 single-session (kick-old): begitu login baru sukses untuk UUID sama,
-     * sesi lama di-kick. Dipanggil dari main thread SETELAH login sukses.
+     * PRD 13.4 single-session (kick-old).
      *
-     * Catatan: pemain yang baru saja login (player ini) TIDAK boleh di-kick —
-     * karena login baru ini adalah yang memicu, dan PlayerJoinEvent untuknya
-     * belum tentu muncul. Hanya koneksi DUPLIKAT lain yang harus di-kick
-     * (dideteksi saat join berikutnya via kick di sini jika koneksi ganda).
+     * Catatan implementasi: kick koneksi duplikat TIDAK dilakukan di sini —
+     * saat callback loginAsync berjalan, pemain yang baru login masih dalam
+     * state frozen (unfreeze terjadi setelah callback), jadi tidak mungkin
+     * membedakan "pemicu login" dari "koneksi lama" lewat status freeze.
+     * Menendang dari sini berisiko menendang pemain yang baru login.
+     *
+     * Kick duplikat ditangani di PlayerListener.onJoin (jaring pengaman untuk
+     * kasus casing/exploit), dan policy deny-new ditangani oleh
+     * SessionManager.createSession. Di sini hanya pencatatan audit.
      */
     private void enforceSingleSession(UUID uuid, String newIp) {
         String policy = plugin.getAkgauthConfig().getSingleSessionPolicy();
         if (!policy.equals("kick-old")) return;
-        // Implementasi aman: kita tidak kick dari sini (bisa menendang player yang
-        // baru login). Sebagai gantinya, duplikat login dicegah di onJoin:
-        // koneksi kedua dengan UUID sama akan di-kick oleh server vanilla
-        // ("logged in from another location"), dan kita tandai di log.
-        // Opsi deny-new tetap ditangani SessionManager.createSession.
+        // Duplikat login dicegah di onJoin + vanilla ("logged in from another location").
+        // Log saja untuk audit.
+        plugin.getLogger().info("Single-session: login baru sukses utk " + uuid + " dari " + newIp
+                + " (koneksi lama ditangani mekanisme kick di join).");
     }
 
     /**
@@ -351,13 +409,16 @@ public class AuthManager {
     }
 
     /**
-     * Validasi "remember me" — wajib IP cocok (PRD 13.4 & 13.5).
+     * Validasi "remember me" — wajib IP cocok (PRD 13.4 & 13.5) DAN device type
+     * sama (java vs bedrock). Mencegah pencurian sesi dari perangkat beda
+     * (mis. pemain Java di-login ulang dari klien Bedrock di IP yang sama).
      */
-    public boolean validateSession(UUID uuid, String ip) {
+    public boolean validateSession(UUID uuid, String ip, String deviceType) {
         try {
-            // cek apakah ada sesi valid untuk IP ini
+            // cek apakah ada sesi valid untuk IP + device ini
             for (SessionDAO.SessionRow s : plugin.getSessionManager().getSessions(uuid)) {
-                if (s.ip().equals(ip) && s.expiresAt() > System.currentTimeMillis()) {
+                if (s.ip().equals(ip) && s.expiresAt() > System.currentTimeMillis()
+                        && (deviceType == null || s.deviceType().equals(deviceType))) {
                     return true;
                 }
             }
@@ -375,5 +436,9 @@ public class AuthManager {
 
     public PlayerDAO getPlayerDAO() {
         return playerDAO;
+    }
+
+    public IpHistoryDAO getIpHistoryDAO() {
+        return ipHistoryDAO;
     }
 }

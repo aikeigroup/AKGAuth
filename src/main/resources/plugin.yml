@@ -1,5 +1,5 @@
 name: AKGAuth
-version: '1.1.2'
+version: '1.3.1'
 main: net.aikeigroup.akgauth.AKGAuthPlugin
 api-version: '1.21'
 prefix: AKGAuth
@@ -10,11 +10,17 @@ softdepend: [LuckPerms, floodgate, Geyser-Spigot, PlaceholderAPI, ViaVersion, pa
 commands:
   register:
     description: Daftarkan akun baru
-    usage: /register <password> <confirm>
+    usage: /register <password> <confirm-password>
     permission: akgauth.use
+    aliases: [reg]
   login:
     description: Login ke akun
     usage: /login <password> [kode-2FA]
+    permission: akgauth.use
+    aliases: [l]
+  logout:
+    description: Keluar dari akun dan cabut sesi aktif
+    usage: /logout
     permission: akgauth.use
   changepassword:
     description: Ganti password
@@ -51,9 +57,3 @@ permissions:
   akgauth.admin:
     description: Akses perintah admin AKGAuth
     default: op
-  akgauth.bypass:
-    description: Bypass proses login/register (WAJIB diberikan eksplisit — default NONAKTIF)
-    default: false
-  akgauth.bypass.freeze:
-    description: Tidak di-freeze sebelum autentikasi
-    default: false

@@ -80,12 +80,27 @@ Mekanisme (sejak v1.1.1):
   mitigasi pembuatan akun massal; IP whitelist untuk warnet/NAT.
 - Nama Bedrock ber-prefix "." dikecualikan dari aturan nama mencurigakan.
 
-## Sesi & Single-Session (PRD §13.4)
+## Sesi & Keamanan Auto-Login (Offline-Mode)
 
-- Token sesi 64-char acak, terikat UUID + IP + device.
-- Auto-login "remember me" **hanya jika IP sama** dengan sesi tersimpan.
-- Anomali: sesi aktif dari IP berbeda → auto-login ditolak (wajib login penuh).
-- Kebijakan: `kick-old` (default) | `deny-new` | `allow-multi`.
+- **Auto-login Sesi Dinonaktifkan Default** (`sessions.enabled: false`):
+  Pada server offline-mode (cracked), klien Minecraft tidak menyimpan token kredensial
+  rahasia di sisi klien. Jika fitur auto-login "remember me" berbasis IP aktif, pemain lain
+  yang berada pada **IP yang sama** (satu Wi-Fi/kos/kantor, warnet, atau CGNAT operator seluler)
+  bisa otomatis login ke akun pemain yang sedang offline tanpa memasukkan password!
+  Oleh karena itu, auto-login berbasis IP dinonaktifkan demi menjamin keamanan akun.
+- Token sesi dan tabel `auth_sessions` tetap dipertahankan untuk pencatatan/kompatibilitas,
+  namun auto-login saat join tidak dieksekusi.
+- Kebijakan single-session: `kick-old` (default) | `deny-new` | `allow-multi`.
+
+## Riwayat IP Permanen & Pelacakan Akun Alt
+
+- Tabel `auth_ip_history` mencatat setiap kombinasi akun, UUID, dan alamat IP secara
+  **permanen** (tidak pernah dihapus otomatis).
+- Menyimpan metadata audit: `first_seen`, `last_seen`, dan total `login_count`.
+- Admin dapat melacak seluruh akun alternatif (alts) yang berbagi IP via `/authadmin alts <player|ip>`
+  serta riwayat IP akun via `/authadmin iphistory <player>`.
+- Proteksi `max-accounts-per-ip` pada AntiBot mengecek data permanen ini sehingga batasan
+  akun per IP tetap efektif dan persisten meskipun server direstart.
 
 ## Password Hashing
 
@@ -100,8 +115,9 @@ Mekanisme (sejak v1.1.1):
 
 - **DDoS level jaringan** (SYN flood, bandwidth) tidak bisa ditangani plugin —
   butuh proteksi hosting/proxy (PRD §13.1). Plugin adalah lapisan aplikasi.
-- `akgauth.bypass` dan `akgauth.bypass.freeze` adalah **lubang yang disengaja** —
-  berikan hanya ke entitas tepercaya.
-- Mode `trust`/`offline`: label premium tidak anti-pemalsuan — itu bukan
-  bukti kriptografis. Premium kriptografis (`packet`) masih eksperimental
-  dan sengaja dimatikan.
+- **Tidak ada permission bypass**: Permission `akgauth.bypass` dan `akgauth.bypass.freeze`
+  telah **dihapus total** dari codebase. Pada server offline, permission wildcard (`*`)
+  atau OP berisiko menyebabkan pemain masuk tanpa memasukkan password. Semua pemain (termasuk OP/Admin)
+  wajib melalui proses login yang aman.
+- Mode `offline`: label premium dinonaktifkan demi keamanan konsisten. Semua pemain wajib
+  autentikasi melalui sistem password/2FA standar.

@@ -36,6 +36,10 @@ di log console** (termasuk password). Lihat [SECURITY.md](SECURITY.md).
 /authadmin setpremium <player> <true|false>
 /authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
 /authadmin logs <player>
+/authadmin alts <player|ip>
+/authadmin iphistory <player>
+/authadmin logout <player>
+/authadmin logoutall
 /authadmin reload
 ```
 
@@ -46,7 +50,11 @@ di log console** (termasuk password). Lihat [SECURITY.md](SECURITY.md).
 | `resetpassword <player> <newpass>` | Set password baru pemain |
 | `setpremium <player> <true\|false>` | Override status premium manual |
 | `migrate <source>` | Impor akun dari plugin auth lama (lihat [MIGRATION.md](MIGRATION.md)) |
-| `logs <player>` | Lihat riwayat login pemain |
+| `logs <player>` | Lihat riwayat percobaan login pemain |
+| `alts <player\|ip>` | Lacak akun alternatif yang berbagi IP sama secara permanen |
+| `iphistory <player>` | Lihat riwayat semua alamat IP yang pernah dipakai akun |
+| `logout <player>` | Force logout satu pemain (revoke sesi + kick) |
+| `logoutall` | Force logout semua pemain online |
 | `reload` | Muat ulang config & bahasa (tanpa restart) |
 
 ## Permission
@@ -55,8 +63,6 @@ di log console** (termasuk password). Lihat [SECURITY.md](SECURITY.md).
 |---|---|---|
 | `akgauth.use` | true | Memakai perintah auth dasar |
 | `akgauth.admin` | op | Perintah `/authadmin` |
-| `akgauth.bypass` | **false** | Bypass login/register total (beri eksplisit!) |
-| `akgauth.bypass.freeze` | false | Tidak di-freeze tapi tetap wajib login |
 
-> `akgauth.bypass` default **false** sejak v1.0.7 — bahkan OP wajib login
-> kecuali permission diberikan eksplisit (mis. via LuckPerms).
+> **Catatan Keamanan**: Permission bypass login (`akgauth.bypass` / `akgauth.bypass.freeze`)
+> telah **dihapus total** untuk mencegah kebocoran permission wildcard (`*`) pada server offline.

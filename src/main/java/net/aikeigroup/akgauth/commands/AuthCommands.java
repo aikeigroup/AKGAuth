@@ -22,14 +22,30 @@ import java.util.UUID;
 public class AuthCommands implements CommandExecutor, TabCompleter {
 
     private final AKGAuthPlugin plugin;
+    // Guard anti-double-execution: interceptor PlayerCommandPreprocessEvent memproses
+    // command secara langsung, TAPI di beberapa versi Paper/Spigot command tetap
+    // diteruskan ke command dispatcher meskipun event di-cancel -> onCommand()
+    // dipanggil LAGI. Karena login/register itu ASYNC (return sebelum selesai),
+    // guard per-player biasa tidak cukup — dipakai debounce waktu: command auth
+    // kedua dalam 750ms untuk player yang sama di-skip.
+    private final java.util.concurrent.ConcurrentHashMap<org.bukkit.entity.Player, Long> lastProcessedAt = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final long DEBOUNCE_MS = 750;
 
     public AuthCommands(AKGAuthPlugin plugin) {
         this.plugin = plugin;
     }
 
+    private boolean tryBeginProcess(Player player) {
+        long now = System.currentTimeMillis();
+        Long last = lastProcessedAt.put(player, now);
+        return last == null || (now - last) > DEBOUNCE_MS;
+    }
+
     public void register() {
         plugin.getCommand("register").setExecutor(this);
         plugin.getCommand("login").setExecutor(this);
+        plugin.getCommand("logout").setExecutor(this);
         plugin.getCommand("changepassword").setExecutor(this);
         plugin.getCommand("unregister").setExecutor(this);
         plugin.getCommand("2fa").setExecutor(this);
@@ -49,6 +65,8 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage(plugin.getLang().msg("errors.player-only"));
             return true;
         }
+        // Guard anti-double-execution ada di handleCommand (debounce 750ms) —
+        // jika command baru saja diproses oleh interceptor, dispatch kedua di-skip.
         return handleCommand(player, command.getName(), args);
     }
 
@@ -56,12 +74,21 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
      * Handler langsung dari Player (tidak lewat command dispatcher).
      * Dipakai oleh interceptor PlayerCommandPreprocessEvent agar password
      * TIDAK pernah tampil di log console (log-commands spigot).
+     *
+     * Debounce anti-double-execution: interceptor memproses command langsung,
+     * lalu dispatcher Paper tetap meneruskan command meski event di-cancel
+     * (onCommand -> method ini lagi) — eksekusi kedua dalam 750ms di-skip.
+     *
      * @return true jika command dikenali & diproses.
      */
     public boolean handleCommand(Player player, String name, String[] args) {
+        if (!tryBeginProcess(player)) {
+            return true; // duplikat dispatch — skip
+        }
         return switch (name.toLowerCase()) {
             case "register" -> register(player, args);
             case "login" -> login(player, args);
+            case "logout" -> logout(player, args);
             case "changepassword" -> changePassword(player, args);
             case "unregister" -> unregister(player, args);
             case "2fa" -> twofa(player, args);
@@ -127,11 +154,11 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         boolean premiumStatus = Boolean.TRUE.equals(am.getPremiumStatus(uuid));
         plugin.getAuthManager().registerAsync(uuid, player.getName(), password, premiumStatus, ip, "java", ok -> {
             if (ok) {
+                // registerAsync sudah men-set authenticated=true di callback main thread;
+                // di sini cukup tutup UI + unfreeze + pesan sukses.
                 plugin.getUiManager().close(player);
                 plugin.getListener().unfreeze(player);
                 lang.send(player, "register.success");
-                // un-freeze
-                plugin.getAuthManager().markAuthenticated(uuid);
             } else {
                 lang.send(player, "errors.db-error");
             }
@@ -206,10 +233,51 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
                     long delay = plugin.getRateLimiter().check(uuid, ipOf(player));
                     lang.send(player, "login.delay", "seconds", String.valueOf(delay));
                 }
-                case WRONG_2FA -> lang.send(player, "twofa.wrong-code");
+                case WRONG_2FA -> {
+                    if (twoFactor == null) {
+                        lang.send(player, "twofa.required");
+                    } else {
+                        lang.send(player, "twofa.wrong-code");
+                    }
+                }
                 case TWOFA_REQUIRED -> lang.send(player, "twofa.required");
                 case ERROR -> lang.send(player, "errors.db-error");
             }
+        });
+        return true;
+    }
+
+    // ---------- /logout ----------
+
+    /**
+     * /logout — keluar dari akun: cabut SEMUA sesi remember-me untuk UUID ini
+     * dan invalidasi status auth, lalu freeze ulang + minta login lagi.
+     * Async (revoke sesi = SQL).
+     */
+    private boolean logout(Player player, String[] args) {
+        Lang lang = plugin.getLang();
+        AuthManager am = plugin.getAuthManager();
+        UUID uuid = player.getUniqueId();
+
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                plugin.getSessionManager().revokeAll(uuid);
+            } catch (SQLException e) {
+                plugin.getLogger().warning("Gagal revoke sesi saat logout " + player.getName() + ": " + e.getMessage());
+            }
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!player.isOnline()) return;
+                am.invalidate(uuid);
+                // Tutup UI/auth state lalu freeze ulang & tampilkan prompt login.
+                plugin.getUiManager().close(player);
+                plugin.getListener().freeze(player, false);
+                plugin.getUiManager().showAuthPrompt(player, false, am.isBedrock(uuid));
+                lang.send(player, "logout.success");
+            });
         });
         return true;
     }
@@ -230,25 +298,42 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "changepassword.usage");
             return true;
         }
-        try {
-            var opt = am.getPlayerDAO().findByUuid(uuid);
-            if (opt.isEmpty() || opt.get().passwordHash() == null) {
-                lang.send(player, "login.not-registered");
-                return true;
-            }
-            if (!am.getHasher().verify(args[0], opt.get().passwordHash())) {
-                lang.send(player, "changepassword.wrong-old");
-                return true;
-            }
-            if (!am.getHasher().isValidFormat(args[1])) {
-                lang.send(player, "register.invalid-char");
-                return true;
-            }
-            am.getPlayerDAO().updatePassword(uuid, am.getHasher().hash(args[1]));
-            lang.send(player, "changepassword.success");
-        } catch (SQLException e) {
-            lang.send(player, "errors.db-error");
+        String oldPass = args[0];
+        String newPass = args[1];
+        if (!am.getHasher().isValidFormat(newPass)) {
+            lang.send(player, "register.invalid-char");
+            return true;
         }
+        // verify + hash Argon2 BERAT — jalankan async agar main thread tidak membeku.
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                var opt = am.getPlayerDAO().findByUuid(uuid);
+                if (opt.isEmpty() || opt.get().passwordHash() == null) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "login.not-registered"));
+                    return;
+                }
+                if (!am.getHasher().verify(oldPass, opt.get().passwordHash())) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "changepassword.wrong-old"));
+                    return;
+                }
+                am.getPlayerDAO().updatePassword(uuid, am.getHasher().hash(newPass));
+                // KEAMANAN: ganti password = cabut SEMUA sesi remember-me yang ada
+                // (token lama tidak boleh auto-login lagi — mencegah pencuri dengan
+                // token basi tetap masuk setelah pemilik mengganti password).
+                try {
+                    plugin.getSessionManager().revokeAll(uuid);
+                } catch (SQLException e) {
+                    plugin.getLogger().warning("Gagal revoke sesi saat ganti password " + player.getName() + ": " + e.getMessage());
+                }
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "changepassword.success"));
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
+            }
+        });
         return true;
     }
 
@@ -272,23 +357,33 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "unregister.usage");
             return true;
         }
-        try {
-            var opt = am.getPlayerDAO().findByUuid(uuid);
-            if (opt.isEmpty() || opt.get().passwordHash() == null) {
-                lang.send(player, "login.not-registered");
-                return true;
+        String password = args[0];
+        // verify Argon2 BERAT + SQL — jalankan async agar main thread tidak membeku.
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                var opt = am.getPlayerDAO().findByUuid(uuid);
+                if (opt.isEmpty() || opt.get().passwordHash() == null) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "login.not-registered"));
+                    return;
+                }
+                if (!am.getHasher().verify(password, opt.get().passwordHash())) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "unregister.wrong"));
+                    return;
+                }
+                am.getPlayerDAO().delete(uuid);
+                plugin.getSessionManager().revokeAll(uuid);
+                am.invalidateRegistered(uuid);
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    lang.send(player, "unregister.success");
+                    player.kick(plugin.getLang().msg("unregister.success"));
+                });
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
             }
-            if (!am.getHasher().verify(args[0], opt.get().passwordHash())) {
-                lang.send(player, "unregister.wrong");
-                return true;
-            }
-            am.getPlayerDAO().delete(uuid);
-            plugin.getSessionManager().revokeAll(uuid);
-            lang.send(player, "unregister.success");
-            player.kick(plugin.getLang().msg("unregister.success"));
-        } catch (SQLException e) {
-            lang.send(player, "errors.db-error");
-        }
+        });
         return true;
     }
 
@@ -314,78 +409,69 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "errors.not-authenticated");
             return true;
         }
-        try {
-            switch (args[0].toLowerCase()) {
-                case "enable" -> {
-                    if (tfa.isEnabledFor(uuid)) {
-                        lang.send(player, "twofa.already-enabled");
-                    } else {
-                        String secret = tfa.enable(uuid);
-                        lang.send(player, "twofa.enabled", "secret", secret);
-                        player.sendMessage(plugin.getLang().msg("twofa.qr", "qr", tfa.qrDataUri(uuid, secret)));
+        // SQL (enable/disable/verify) dijalankan ASYNC agar main thread tidak
+        // diblokir; hasil dikirim balik di main thread.
+        String action = args[0].toLowerCase();
+        String code = args.length > 1 ? args[1] : null;
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                switch (action) {
+                    case "enable" -> {
+                        if (tfa.isEnabledFor(uuid)) {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.already-enabled"));
+                        } else {
+                            String secret = tfa.enable(uuid);
+                            String qr = tfa.qrDataUri(uuid, secret);
+                            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                                lang.send(player, "twofa.enabled", "secret", secret);
+                                if (!qr.isEmpty()) {
+                                    player.sendMessage(plugin.getLang().msg("twofa.qr", "qr", qr));
+                                }
+                            });
+                        }
                     }
-                }
-                case "disable" -> {
-                    if (!tfa.isEnabledFor(uuid)) {
-                        lang.send(player, "twofa.not-enabled");
-                    } else if (args.length < 2 || !tfa.verifyCode(uuid, args[1])) {
-                        lang.send(player, "twofa.code-required");
-                    } else {
-                        tfa.disable(uuid);
-                        lang.send(player, "twofa.disabled");
+                    case "disable" -> {
+                        if (!tfa.isEnabledFor(uuid)) {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.not-enabled"));
+                        } else if (code == null || !tfa.verifyCode(uuid, code)) {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.code-required"));
+                        } else {
+                            tfa.disable(uuid);
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.disabled"));
+                        }
                     }
-                }
-                case "verify" -> {
-                    if (args.length < 2) {
-                        lang.send(player, "twofa.code-required");
-                    } else if (tfa.verifyCode(uuid, args[1])) {
-                        lang.send(player, "twofa.verify-success");
-                    } else {
-                        lang.send(player, "twofa.verify-fail");
+                    case "verify" -> {
+                        if (code == null) {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.code-required"));
+                        } else if (tfa.verifyCode(uuid, code)) {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.verify-success"));
+                        } else {
+                            plugin.getServer().getScheduler().runTask(plugin, () ->
+                                    lang.send(player, "twofa.verify-fail"));
+                        }
                     }
+                    default -> plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "twofa.usage"));
                 }
-                default -> lang.send(player, "twofa.usage");
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
             }
-        } catch (SQLException e) {
-            lang.send(player, "errors.db-error");
-        }
+        });
         return true;
     }
 
-    // ---------- /premium confirm ----------
+    // ---------- /premium ----------
 
     private boolean premium(Player player, String[] args) {
         Lang lang = plugin.getLang();
-        if (args.length < 1 || !args[0].equalsIgnoreCase("confirm")) {
-            lang.send(player, "premium.status", "player", player.getName(),
-                    "status", String.valueOf(Boolean.TRUE.equals(plugin.getAuthManager().getPremiumStatus(player.getUniqueId()))));
-            return true;
-        }
-        // verifikasi ulang manual (async HTTP, lalu kembali ke main thread)
-        // KEAMANAN: hasil cek nama via Mojang API hanyalah LABEL status premium —
-        // TIDAK membuktikan kepemilikan akun, jadi TIDAK PERNAH auto-login.
-        // Hasil disimpan permanen ke database (is_premium) sebagai label.
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            boolean premium = plugin.getPremiumDetection().isPremiumName(player.getName());
-            plugin.getPremiumDetection().cacheResult(player.getUniqueId(), premium);
-            try {
-                // Simpan permanen (buat record jika belum ada)
-                var row = plugin.getAuthManager().getPlayerDAO().findByUuid(player.getUniqueId());
-                long now = System.currentTimeMillis();
-                if (row.isEmpty()) {
-                    plugin.getAuthManager().getPlayerDAO().insert(new net.aikeigroup.akgauth.database.PlayerDAO.PlayerRow(
-                            player.getUniqueId(), player.getName(), null, premium, premium ? now : 0, now, now));
-                } else {
-                    plugin.getAuthManager().getPlayerDAO().setPremium(player.getUniqueId(), premium, now);
-                }
-            } catch (SQLException e) {
-                plugin.getLogger().warning("Gagal simpan status premium " + player.getName() + ": " + e.getMessage());
-            }
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                plugin.getAuthManager().setPremiumStatus(player.getUniqueId(), premium);
-                lang.send(player, "premium.confirm-success", "status", premium ? "premium" : "cracked");
-            });
-        });
+        lang.send(player, "premium.disabled");
         return true;
     }
 
@@ -448,33 +534,66 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "errors.not-authenticated");
             return true;
         }
-        try {
-            var sessions = plugin.getSessionManager().getSessions(uuid);
-            if (sessions.isEmpty()) {
-                lang.send(player, "sessions.empty");
-                return true;
-            }
-            lang.send(player, "sessions.header");
-            for (var s : sessions) {
-                String expires = new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm")
-                        .format(new java.util.Date(s.expiresAt()));
-                lang.sendRaw(player, "sessions.entry",
-                        "ip", s.ip(), "device", s.deviceType(), "expires", expires);
-            }
-            // revoke via /sessions revoke <ip>
-            if (args.length == 2 && args[0].equalsIgnoreCase("revoke")) {
-                String ip = args[1];
-                for (var s : sessions) {
-                    if (s.ip().equals(ip)) {
-                        plugin.getSessionManager().revokeToken(uuid, s.token());
-                        lang.send(player, "sessions.revoked", "ip", ip);
+        // Query + revoke sesi ASYNC (SQL tidak boleh memblokir main thread).
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                var sessions = plugin.getSessionManager().getSessions(uuid);
+                if (sessions.isEmpty()) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "sessions.empty"));
+                    return;
+                }
+                // revoke via /sessions revoke <ip> (proses sebelum kirim daftar)
+                boolean revoked = false;
+                if (args.length == 2 && args[0].equalsIgnoreCase("revoke")) {
+                    String ip = args[1];
+                    for (var s : sessions) {
+                        if (s.ip().equals(ip)) {
+                            plugin.getSessionManager().revokeToken(uuid, s.token());
+                            revoked = true;
+                        }
                     }
                 }
+                final boolean didRevoke = revoked;
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (didRevoke) {
+                        lang.send(player, "sessions.revoked", "ip", args[1]);
+                        // refresh daftar setelah revoke
+                        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                            try {
+                                var remaining = plugin.getSessionManager().getSessions(uuid);
+                                plugin.getServer().getScheduler().runTask(plugin, () ->
+                                        sendSessionList(player, remaining));
+                            } catch (SQLException e) {
+                                plugin.getServer().getScheduler().runTask(plugin, () ->
+                                        lang.send(player, "errors.db-error"));
+                            }
+                        });
+                        return;
+                    }
+                    sendSessionList(player, sessions);
+                });
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
             }
-        } catch (SQLException e) {
-            lang.send(player, "errors.db-error");
-        }
+        });
         return true;
+    }
+
+    private void sendSessionList(Player player, java.util.List<net.aikeigroup.akgauth.database.SessionDAO.SessionRow> sessions) {
+        Lang lang = plugin.getLang();
+        if (sessions.isEmpty()) {
+            lang.send(player, "sessions.empty");
+            return;
+        }
+        lang.send(player, "sessions.header");
+        for (var s : sessions) {
+            String expires = new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm")
+                    .format(new java.util.Date(s.expiresAt()));
+            lang.sendRaw(player, "sessions.entry",
+                    "ip", s.ip(), "device", s.deviceType(), "expires", expires);
+        }
     }
 
     // ---------- helpers ----------

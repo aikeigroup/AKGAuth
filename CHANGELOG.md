@@ -1,5 +1,153 @@
 # Changelog AKGAuth
 
+## v1.3.1 (2026-09-04) — Audit Keamanan: Hapus Bypass Permission, Proteksi Pembajakan 1-IP, Pelacakan IP & Alt Permanen
+
+### Pembersihan Celah Bypass Permission
+- **Hapus Total `akgauth.bypass` & `akgauth.bypass.freeze`**:
+  Dihapus dari `plugin.yml` dan `PlayerListener`. Pada server offline-mode, permission
+  wildcard (`*`) atau inheritance OP di LuckPerms sebelumnya berisiko membocorkan bypass login
+  ke pemain tanpa password. Kini semua pemain tanpa terkecuali wajib melewati proses autentikasi penuh.
+
+### Pencegahan Pembajakan Akun 1-IP (Session Auto-Login)
+- **Eliminasi Celah Pembajakan Sesi pada IP Bersama**:
+  Pada server offline-mode, auto-login berbasis IP berisiko fatal: pemain lain di IP yang sama
+  (Wi-Fi bersama/kos/warnet/CGNAT seluler) dapat membajak akun pemain lain yang sedang offline tanpa password.
+- Auto-login sesi **dinonaktifkan secara default** (`sessions.enabled: false`) dan logika
+  auto-login di `PlayerListener` dihapus demi keamanan absolut akun.
+
+### Pelacakan Akun Alt & Riwayat IP Permanen
+- **Tabel Baru `auth_ip_history`**:
+  Mencatat riwayat login (UUID, username, IP, `first_seen`, `last_seen`, `login_count`)
+  secara **permanen** di database (didukung SQLite, MySQL, MariaDB, PostgreSQL) dengan 3 index performa.
+- **Auto-Backfill Async**:
+  Plugin otomatis melakukan migrasi data historis dari `auth_login_logs` ke `auth_ip_history`
+  saat startup jika tabel history masih kosong.
+- **Command Baru `/authadmin alts` & `/authadmin iphistory`**:
+  Admin dapat mengecek semua akun alt yang pernah login dari IP tertentu atau berbagi IP dengan
+  pemain tertentu via `/authadmin alts <player|ip>`, serta melihat riwayat IP via `/authadmin iphistory <player>`.
+- **Enforcement Batas Akun per IP Persisten**:
+  `AntiBot.isAccountsPerIpExceeded` kini mengecek `auth_ip_history` secara langsung,
+  sehingga batasan akun per IP tetap bertahan dan aktif lintas restart server.
+
+### Penetralan Sistem Premium Tanpa Gangguan UX / Data
+- Command `/premium` dinetralkan: tidak lagi memicu request HTTP eksternal ke Mojang API
+  dan memberikan penjelasan aman bahwa semua pemain wajib login demi integritas akun.
+- Seluruh kolom database existing (`is_premium`, dsb.) dan tabel production tetap utuh
+  100% tanpa ada data yang diubah atau dihapus.
+
+### Penguatan Event Listener & Rate Limiter
+- **Proteksi Freeze Komprehensif**:
+  Menambahkan pemblokiran event saat pemain dalam status belum terautentikasi untuk:
+  `PlayerSwapHandItemsEvent`, `VehicleEnterEvent`, `PlayerTeleportEvent`, `PlayerPortalEvent`,
+  dan `InventoryClickEvent` (hanya AnvilUI internal yang diizinkan).
+- **Perbaikan Thread-Safety RateLimiter**:
+  Mengubah `recordLockout` menjadi operasi atomic `compute` di `ConcurrentHashMap` untuk
+  mencegah kemungkinan race condition dan `NullPointerException`.
+- **Audit Login Bedrock**:
+  Pemain Bedrock yang diautentikasi otomatis oleh Floodgate kini dicatat ke `auth_ip_history`
+  dan `auth_login_logs` demi audit yang konsisten.
+
+## v1.3.0 (2026-08-31) — Command logout, alias, fix title, session hardening
+
+### Fitur baru
+- **`/logout`** — keluar dari akun: revoke SEMUA sesi remember-me + invalidasi
+  status + freeze ulang + minta login lagi.
+- **`/authadmin logout <player>`** — force logout satu pemain (revoke sesi +
+  kick agar wajib login ulang).
+- **`/authadmin logoutall`** — force logout SEMUA pemain online.
+- **Alias command**: `/l` untuk `/login`, `/reg` untuk `/register` (plugin.yml
+  + interceptor anti-leak + masking ikut menangani alias).
+- Pesan `/register` diperjelas: `<password> <konfirmasi-password>` di usage,
+  prompt freeze, dan plugin.yml.
+
+### Fix title tidak sesuai status
+- Akar masalah: freeze pertama di `onJoin` hardcode `mustRegister=true` sebelum
+  status "sudah terdaftar?" diketahui (async).
+- **Fix**: status "terdaftar?" di-preload di `AsyncPlayerPreLoginEvent` (thread
+  async, aman SQL) dan di-cache — jadi title/prompt register-vs-login sudah
+  benar sejak freeze pertama. Cache tidak lagi di-reset di `onJoin`.
+
+### Session hardening (keamanan)
+- **Revoke semua sesi saat ganti password** (`/changepassword`) dan saat admin
+  reset password (`/authadmin resetpassword`) — token sesi lama tidak bisa
+  auto-login lagi setelah password diganti (mencegah pencuri dengan token basi).
+- **Validasi sesi kini mencocokkan IP + device type** (java vs bedrock) — sesi
+  Java tidak bisa auto-login dari klien Bedrock di IP yang sama (dan sebaliknya).
+
+### Fix dialog hilang (regresi v1.2.0)
+- Dialog/UI auth kini **selalu tampil langsung di `onJoin`** (instan) — tidak
+  lagi menunggu hasil async (yang bisa gagal/terlambat dan membuat dialog tidak
+  pernah muncul). Jalur async hanya untuk: load status premium (label) + cek
+  sesi remember-me (jika valid → dialog ditutup + unfreeze; jika tidak → dialog
+  yang sudah tampil dibiarkan).
+
+## v1.2.0 (2026-08-31) — Perbaikan bug besar (audit + referensi LimboAuth/AuthMe/nLogin/LibreLogin)
+
+Audit menyeluruh terhadap alur auth, thread-safety, dan SQL blocking. Referensi:
+pola kick di join (AuthMe), freeze fail-closed, cache query (AuthMe), dan
+session binding (LibreLogin).
+
+### Fix keamanan & kebenaran
+- **Single-session (kick-old) kini benar-benar bekerja**: koneksi duplikat dengan
+  UUID sama di-kick di `PlayerJoinEvent` (sebelumnya `enforceSingleSession` adalah
+  no-op — hanya mengandalkan vanilla yang bisa gagal untuk kasus casing/exploit).
+- **Freeze fail-closed lebih awal**: pemain langsung di-freeze di `onJoin` (LOWEST)
+  SEBELUM query async selesai — tidak ada jeda bebas-gerak saat DB lambat.
+- **`onJoin` tidak lagi memblokir main thread**: query premium status + auto-buat
+  record Bedrock dipindah ke async.
+- **Status login/register di-update hanya di main thread** — race `authenticated`/
+  `premiumStatus` map antara thread async dan main thread dihilangkan.
+- **Cache `isRegistered`** — pengecekan "sudah terdaftar" tidak lagi query SQL di
+  main thread (di-invalidate saat register/unregister/reset/join).
+
+### Fix anti password-leak di command
+- **`/authadmin resetpassword <player> <newpass>` kini di-intercept juga** —
+  sebelumnya password hasil reset admin masih masuk command dispatcher.
+- **Password di-mask di `event.setMessage()` SEBELUM cancel** — plugin lain yang
+  mendengarkan `PlayerCommandPreprocessEvent` (logger, anti-cheat) tidak lagi
+  melihat password; `setCancelled` saja tidak menyembunyikan message dari
+  listener lain.
+- **Interceptor tidak lagi `ignoreCancelled`** — tetap memproses & masking
+  command auth meskipun plugin lain sudah membatalkan event (sebelumnya bisa
+  dilewati → password bocor ke dispatcher).
+- **Fix bug parah: password tidak lagi di-lowercase** — `parseArgs` sebelumnya
+  memakai message yang sudah di-lowercase, sehingga `/login Secret123` dianggap
+  `secret123`. Sekarang memakai message asli dengan pencocokan command
+  case-insensitive (`/Login`, `/LOGIN` tetap dikenali, argumen preserve case).
+- **Auto-disable `spigot.yml commands.log`** (tulis permanen + set
+  `SpigotConfig.commandsLog` via refleksi saat runtime) — baris
+  `"<player> issued server command: /login ..."` dicetak oleh server di level
+  internal SEBELUM event Bukkit, jadi tidak bisa dicegah dari event; satu-satunya
+  cara adalah mematikan log-command server.
+- **Anti-double-execution**: di Paper, command tetap diteruskan ke dispatcher
+  meski event di-cancel → `/login` diproses 2x (terlihat dari log ganda).
+  Ditambahkan debounce 750ms per pemain di `AuthCommands.handleCommand` &
+  `AdminCommands.onCommand`.
+- Log tidak lagi dobel prefix `[AKGAuth] [AKGAuth]`.
+
+### Fix performa (SQL/hash tidak memblokir main thread)
+- `/changepassword`, `/unregister`, `/2fa` (enable/disable/verify), `/sessions`,
+  `/authadmin resetpassword` — semua operasi hash Argon2 + SQL dipindah ke async.
+- Dashboard REST `/status` — query `isRegistered` tidak lagi di thread HTTP.
+
+### Fix UI
+- **FormUI Bedrock**: form kini punya handler submit yang benar-benar memproses
+  login/register (sebelumnya form tampil tapi tidak melakukan apa-apa). Response
+  diproses di main thread (Cumulus memanggil callback dari thread Geyser).
+- **AnvilUI**: item slot 0 tanpa display name agar field rename aktif (sebelumnya
+  item sudah bernama → hasil rename tidak pernah muncul di slot 2).
+- **DialogUI**: prompt login/register di-render via MiniMessage (sebelumnya tag
+  `<yellow>` dll. tampil literal).
+- Pesan `twofa.qr` yang hilang ditambahkan ke lang id/en.
+
+### Fix lainnya
+- **PremiumDetection**: cache hasil Mojang API kini punya TTL
+  (`premium-detection.cache-minutes`) — hasil tidak basi selamanya.
+- **AntiBot**: counter akun per-IP dihitung atomik (`compute`) — cegah race
+  antar-thread yang bisa melebihi batas.
+- **UIManager.cleanup** tidak lagi menghapus status UI pemain yang masih online.
+- Pesan captcha diperjelas: `/login <code>` (bukan "ketik di chat").
+
 ## v1.1.2 (2026-08-31) — Dokumentasi lengkap
 
 - Tambah folder `docs/`:

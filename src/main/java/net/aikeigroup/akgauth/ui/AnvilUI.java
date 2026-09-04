@@ -10,14 +10,16 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * Fallback UI Anvil (PRD 5.3): untuk klien/versi yang tidak mendukung Dialog API.
- * Membuka Anvil GUI dengan rename item sebagai input password, lalu pemain
- * submit lewat /login <password> (tombol rename di-ketik, kami petakan ke
- * perintah auth via listener chat). Karena Anvil rename tidak men-trigger
- * event khusus di Paper API, UI ini memakai mekanisme sederhana:
- * - Buka Anvil dengan item "AKGAuth Login".
- * - Pemain rename item dengan password-nya.
- * - Setelah menutup Anvil, plugin membaca item rename via InventoryClick
- *   (di-handle di listeners/PlayerListener).
+ *
+ * Cara kerja:
+ * - Buka Anvil dengan item PAPER di slot 0 (tanpa display name — biarkan field
+ *   rename aktif), sehingga pemain bisa mengetik password di field rename.
+ * - Hasil rename otomatis muncul di slot 2; listener PlayerListener.onAnvilClick
+ *   membaca hasil itu dan memproses login/register (tanpa command dispatcher,
+ *   password tidak bocor ke log console).
+ *
+ * Catatan: item dengan display name SUDAH TERISI membuat field rename tidak
+ * aktif (hasil tidak muncul), jadi item slot 0 sengaja tanpa display name.
  */
 public class AnvilUI {
 
@@ -29,8 +31,7 @@ public class AnvilUI {
 
     /**
      * Buka Anvil GUI sederhana. Pemain mengetik password pada rename slot,
-     * lalu menekan tombol hasil. Plugin membaca rename item lewat event
-     * InventoryClick/InventoryClose.
+     * lalu menekan tombol hasil (slot 2).
      */
     public void open(Player player, boolean mustRegister) {
         Lang lang = plugin.getLang();
@@ -39,17 +40,15 @@ public class AnvilUI {
         ItemStack paper = new ItemStack(org.bukkit.Material.PAPER);
         ItemMeta meta = paper.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(mustRegister
-                    ? strip(lang.raw("freeze.register-prompt"))
-                    : strip(lang.raw("freeze.login-prompt")));
+            // Item TANPA display name -> field rename anvil aktif.
+            // Prompt dikirim sebagai pesan chat agar pemain tahu apa yang harus diketik.
             paper.setItemMeta(meta);
         }
-        // slot 0 = item yang di-rename; hasil rename otomatis jadi nama item
         anvil.setItem(0, paper);
         player.openInventory(anvil);
-    }
 
-    private String strip(String mini) {
-        return mini.replaceAll("<[^>]+>", "");
+        player.sendMessage(lang.prefixed(mustRegister
+                ? "freeze.register-prompt"
+                : "freeze.login-prompt"));
     }
 }

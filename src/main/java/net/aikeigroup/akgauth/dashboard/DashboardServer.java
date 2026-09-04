@@ -54,25 +54,38 @@ public class DashboardServer {
                     return;
                 }
                 String query = exchange.getRequestURI().getQuery();
-                String uuid = query == null ? null : parseParam(query, "uuid");
-                if (uuid == null) {
+                String uuidStr = query == null ? null : parseParam(query, "uuid");
+                if (uuidStr == null) {
                     respond(exchange, 400, "{\"error\":\"missing uuid\"}");
                     return;
                 }
+                final UUID id;
                 try {
-                    AuthManager am = plugin.getAuthManager();
-                    UUID id = UUID.fromString(uuid);
-                    JsonObject json = new JsonObject();
-                    json.addProperty("uuid", uuid);
-                    json.addProperty("authenticated", am.isAuthenticated(id));
-                    json.addProperty("registered", am.isRegistered(id));
-                    json.addProperty("bedrock", am.isBedrock(id));
-                    Boolean premium = am.getPremiumStatus(id);
-                    json.addProperty("premium", premium != null && premium);
-                    respond(exchange, 200, json.toString());
+                    id = UUID.fromString(uuidStr);
                 } catch (IllegalArgumentException e) {
                     respond(exchange, 400, "{\"error\":\"invalid uuid\"}");
+                    return;
                 }
+                // isRegistered() melakukan query SQL — jangan blokir thread HTTP,
+                // jalankan async lalu kirim response setelah selesai.
+                plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                    try {
+                        AuthManager am = plugin.getAuthManager();
+                        JsonObject json = new JsonObject();
+                        json.addProperty("uuid", uuidStr);
+                        json.addProperty("authenticated", am.isAuthenticated(id));
+                        json.addProperty("registered", am.isRegistered(id));
+                        json.addProperty("bedrock", am.isBedrock(id));
+                        Boolean premium = am.getPremiumStatus(id);
+                        json.addProperty("premium", premium != null && premium);
+                        respond(exchange, 200, json.toString());
+                    } catch (Throwable t) {
+                        try {
+                            respond(exchange, 500, "{\"error\":\"internal\"}");
+                        } catch (IOException ignored) {
+                        }
+                    }
+                });
             });
             // Executor terbatas: cegah unbounded thread saat banyak request
             server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(2));

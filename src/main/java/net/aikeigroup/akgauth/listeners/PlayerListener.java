@@ -52,7 +52,7 @@ public class PlayerListener implements Listener {
         }
     }
 
-    // ---------- Pre-login: anti-bot (TANPA auto-detect premium) ----------
+    // ---------- Pre-login: anti-bot + preload status (TANPA auto-detect premium) ----------
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
@@ -65,13 +65,25 @@ public class PlayerListener implements Listener {
             return;
         }
 
+        // Preload status "sudah terdaftar?" di thread ASYNC (aman untuk SQL) —
+        // hasilnya dipakai saat join untuk menentukan title/prompt yang benar
+        // (register vs login) sejak freeze pertama, tanpa query di main thread.
+        try {
+            java.util.Optional<net.aikeigroup.akgauth.database.PlayerDAO.PlayerRow> row =
+                    plugin.getAuthManager().getPlayerDAO().findByUuid(event.getUniqueId());
+            plugin.getAuthManager().setRegisteredCached(event.getUniqueId(),
+                    row.isPresent() && row.get().passwordHash() != null);
+        } catch (SQLException ignored) {
+            // fail-closed: dianggap belum terdaftar (title register)
+        }
+
         // Tidak ada HTTP Mojang otomatis di pre-login (mode offline default).
         // Premium hanya via /premium confirm manual — fail-closed & anti timeout.
     }
 
     // ---------- Join: freeze & tampilkan prompt ----------
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
@@ -80,6 +92,19 @@ public class PlayerListener implements Listener {
         // PRD 13.5 aturan 1: setiap join dianggap belum terautentikasi
         am.resetForJoin(uuid);
 
+        // PRD 13.4 single-session (kick-old): jika sudah ada koneksi ONLINE lain
+        // untuk UUID yang sama (server vanilla biasanya sudah meng-kick yang lama,
+        // tapi ini jaring pengaman), kick koneksi lama dengan pesan jelas.
+        if (plugin.getAkgauthConfig().getSingleSessionPolicy().equals("kick-old")) {
+            for (Player online : plugin.getServer().getOnlinePlayers()) {
+                if (!online.equals(player) && online.getUniqueId().equals(uuid)) {
+                    online.kick(plugin.getLang().msg("sessions.kick-old"));
+                    plugin.getLogger().info("Single-session: koneksi lama " + online.getName()
+                            + " di-kick karena login baru untuk UUID " + uuid);
+                }
+            }
+        }
+
         // Sembunyikan semua pemain yang sedang freeze dari pemain baru ini
         // (dan pemain baru ini belum di-freeze, jadi tidak perlu hide diri)
         for (Player other : plugin.getServer().getOnlinePlayers()) {
@@ -87,13 +112,6 @@ public class PlayerListener implements Listener {
             if (plugin.getFreezeManager().isFrozen(other.getUniqueId())) {
                 player.hidePlayer(plugin, other);
             }
-        }
-
-        // Bypass permission — default NONAKTIF; hanya jika diberikan eksplisit
-        if (player.hasPermission("akgauth.bypass")) {
-            am.markAuthenticated(uuid);
-            plugin.getLogger().info("[AKGAuth] " + player.getName() + " di-bypass (akgauth.bypass) — tidak wajib login.");
-            return;
         }
 
         // Cek Floodgate (Bedrock)
@@ -107,95 +125,40 @@ public class PlayerListener implements Listener {
         if (isBedrock && plugin.getAkgauthConfig().isBedrockAutoAuthenticate()) {
             // PRD 5.2: auto-bypass pemain Bedrock (kecuali wajib password diaktifkan)
             am.markAuthenticated(uuid);
-            // auto-buat record jika belum ada
-            try {
-                if (am.getPlayerDAO().findByUuid(uuid).isEmpty()) {
+            String ip = ipOf(player);
+            // Auto-buat record jika belum ada + catat IP history permanen — ASYNC.
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                try {
                     long now = System.currentTimeMillis();
-                    am.getPlayerDAO().insert(new PlayerDAO.PlayerRow(
-                            uuid, player.getName(), null, false, 0, now, now));
+                    if (am.getPlayerDAO().findByUuid(uuid).isEmpty()) {
+                        am.getPlayerDAO().insert(new PlayerDAO.PlayerRow(
+                                uuid, player.getName(), null, false, 0, now, now));
+                    }
+                    am.getLogDAO().insert(uuid, player.getName(), ip, now, "SUCCESS", "bedrock");
+                    am.getIpHistoryDAO().recordLogin(uuid, player.getName(), ip);
+                } catch (SQLException ignored) {
                 }
-            } catch (SQLException ignored) {
-            }
-            plugin.getLogger().info("[AKGAuth] " + player.getName() + " = pemain Bedrock (Floodgate) — auto-auth, tidak wajib login.");
+            });
+            plugin.getLogger().info(player.getName() + " = pemain Bedrock (Floodgate) — auto-auth, tidak wajib login.");
             return;
         }
 
-        // Status premium: baca dari database (hasil /premium confirm yang tersimpan),
-        // atau dari cache deteksi trust. TIDAK PERNAH dipakai untuk auto-login.
-        // Fail-closed: jika tidak ada data / error, anggap bukan premium.
-        boolean premium = false;
-        Boolean cached = plugin.getPremiumDetection().getCachedResult(uuid);
-        if (cached != null) {
-            premium = cached;
-        } else {
-            // fallback: status tersimpan di DB (dari /premium confirm sebelumnya)
-            try {
-                java.util.Optional<PlayerDAO.PlayerRow> row = am.getPlayerDAO().findByUuid(uuid);
-                if (row.isPresent()) premium = row.get().premium();
-            } catch (SQLException ignored) {
-                // error DB -> fail-closed: bukan premium
-            }
-        }
-        am.setPremiumStatus(uuid, premium);
-
-        // PRD 5.9: beri tahu plugin lain status premium (label saja)
-        plugin.getServer().getPluginManager().callEvent(
-                new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, premium));
-
-        // KEAMANAN: TIDAK ADA auto-login premium di sini. Semua pemain (premium
-        // maupun tidak) wajib melewati login/register — premium hanya label.
-        // (Auto-login premium hanya mungkin di masa depan via verifikasi
-        // kriptografis packet yang saat ini dinonaktifkan.)
-
-        // Grace period reconnect (IP sama) -> auto-login via sesi
-        if (trySessionAutoLogin(player)) {
-            return;
-        }
-
-        // Freeze + prompt
+        // KEAMANAN (fail-closed): pemain LANGSUNG di-freeze DAN dialog/UI
+        // auth LANGSUNG ditampilkan di sini (instan, tidak menunggu async) —
+        // supaya tidak ada jeda tanpa prompt. Status "terdaftar?" sudah
+        // di-preload di AsyncPlayerPreLoginEvent, jadi title register-vs-login
+        // sudah benar sejak freeze pertama.
         boolean mustRegister = !am.isRegistered(uuid);
         freeze(player, mustRegister);
-
         plugin.getUiManager().showAuthPrompt(player, mustRegister, isBedrock);
 
-        plugin.getLogger().info("[AKGAuth] " + player.getName() + " di-freeze & diminta "
-                + (mustRegister ? "register" : "login") + " (premium=" + premium + ", bedrock=" + isBedrock + ").");
+        plugin.getLogger().info(player.getName() + " di-freeze & diminta "
+                + (mustRegister ? "register" : "login") + " (bedrock=" + isBedrock + ").");
 
-        // event API
         plugin.getServer().getPluginManager().callEvent(
                 new net.aikeigroup.akgauth.api.events.PlayerPreAuthEvent(player));
 
-        // timeout kick
         scheduleTimeoutKick(player);
-    }
-
-    private boolean hasBackupPassword(Player player) {
-        try {
-            Optional<PlayerDAO.PlayerRow> row =
-                    plugin.getAuthManager().getPlayerDAO().findByUuid(player.getUniqueId());
-            return row.isPresent() && row.get().passwordHash() != null;
-        } catch (SQLException e) {
-            return false;
-        }
-    }
-
-    private boolean trySessionAutoLogin(Player player) {
-        if (!plugin.getAkgauthConfig().isSessionsEnabled()) return false;
-        UUID uuid = player.getUniqueId();
-        String ip = ipOf(player);
-        // PRD 13.4/13.5: auto-login hanya jika IP cocok dengan sesi tersimpan,
-        // dan TIDAK jika ada sesi aktif lain dari IP berbeda (anomali -> verifikasi penuh).
-        if (plugin.getAuthManager().isAnomalousLogin(uuid, ip)) {
-            plugin.getLang().send(player, "sessions.anomaly");
-            return false;
-        }
-        boolean ok = plugin.getAuthManager().validateSession(uuid, ip);
-        if (ok) {
-            plugin.getAuthManager().markAuthenticated(uuid);
-            unfreeze(player);
-            return true;
-        }
-        return false;
     }
 
     // ---------- Freeze ----------
@@ -206,7 +169,6 @@ public class PlayerListener implements Listener {
      * Berbasis UUID — aman untuk nama Bedrock ber-prefix "." (Geyser).
      */
     public void freeze(Player player, boolean mustRegister) {
-        if (player.hasPermission("akgauth.bypass.freeze")) return;
         plugin.getAuthManager().invalidate(player.getUniqueId());
         plugin.getFreezeManager().freeze(player, mustRegister);
     }
@@ -219,7 +181,6 @@ public class PlayerListener implements Listener {
     }
 
     public boolean isFrozen(Player player) {
-        if (player.hasPermission("akgauth.bypass")) return false;
         return !plugin.getAuthManager().isAuthenticated(player.getUniqueId());
     }
 
@@ -348,18 +309,44 @@ public class PlayerListener implements Listener {
         }
     }
 
-    // Blokir drop via inventory (shift-click / drag keluar) saat freeze —
-    // pemain belum login tidak boleh memindahkan/membuang item.
+    // Blokir SEMUA klik inventory saat freeze (kecuali AnvilUI auth internal plugin) —
+    // pemain belum login tidak boleh memindahkan, mengambil, melempar, atau crafting item.
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onInventoryClickDrop(org.bukkit.event.inventory.InventoryClickEvent event) {
+    public void onInventoryClick(org.bukkit.event.inventory.InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player p)) return;
         if (!isFrozen(p)) return;
-        org.bukkit.event.inventory.InventoryAction action = event.getAction();
-        if (action == org.bukkit.event.inventory.InventoryAction.DROP_ONE_SLOT
-                || action == org.bukkit.event.inventory.InventoryAction.DROP_ALL_SLOT
-                || action == org.bukkit.event.inventory.InventoryAction.DROP_ALL_CURSOR
-                || action == org.bukkit.event.inventory.InventoryAction.DROP_ONE_CURSOR
-                || action == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+        if (plugin.getUiManager().isAuthUiActive(p.getUniqueId())
+                && event.getInventory().getType() == org.bukkit.event.inventory.InventoryType.ANVIL
+                && plugin.getAkgauthConfig().getJavaUI().equals("anvil")) {
+            return;
+        }
+        event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSwapHandItems(org.bukkit.event.player.PlayerSwapHandItemsEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onVehicleEnter(org.bukkit.event.vehicle.VehicleEnterEvent event) {
+        if (event.getEntered() instanceof Player p && isFrozen(p)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (isFrozen(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPortal(org.bukkit.event.player.PlayerPortalEvent event) {
+        if (isFrozen(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -379,7 +366,7 @@ public class PlayerListener implements Listener {
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
         String cmd = event.getMessage().toLowerCase();
@@ -396,8 +383,25 @@ public class PlayerListener implements Listener {
         // termasuk password-nya.
         if (isAuthCommand(first)) {
             String[] args = parseArgs(event.getMessage(), first);
+            String canonical = canonicalCommand(first);
+            // Mask password di message event SEBELUM cancel, supaya plugin lain
+            // yang mendengarkan PlayerCommandPreprocessEvent (mis. logger/anti-cheat)
+            // TIDAK melihat password — setCancelled saja tidak menyembunyikan
+            // message dari listener lain.
+            event.setMessage(maskSensitiveCommand(canonical, args));
             event.setCancelled(true);
-            plugin.getAuthCommands().handleCommand(player, first, args);
+            plugin.getAuthCommands().handleCommand(player, canonical, args);
+            return;
+        }
+
+        // /authadmin juga di-intercept (resetpassword <player> <newpass> membawa password).
+        if (first.equals("authadmin")) {
+            String[] args = parseArgs(event.getMessage(), first);
+            event.setMessage(maskSensitiveCommand(first, args));
+            event.setCancelled(true);
+            plugin.getAdminCommands().onCommand(player,
+                    org.bukkit.Bukkit.getPluginCommand("authadmin"),
+                    "authadmin", args);
             return;
         }
 
@@ -408,16 +412,88 @@ public class PlayerListener implements Listener {
         }
     }
 
+    /**
+     * Ganti argumen sensitif (password) dengan asterisk pada message event.
+     * Berlaku untuk command yang membawa password sebagai argumen:
+     *   /login <pass> [2fa]           -> arg ke-0
+     *   /register <pass> <confirm>    -> arg ke-0 dan ke-1
+     *   /changepassword <old> <new>   -> arg ke-0 dan ke-1
+     *   /unregister <pass>            -> arg ke-0
+     *   /authlink <user> <pass>       -> arg ke-1
+     *   /2fa disable|verify <code>    -> arg terakhir (kode 2FA)
+     *   /authadmin resetpassword <player> <newpass> -> arg ke-2
+     */
+    private String maskSensitiveCommand(String first, String[] args) {
+        int[] maskIdx;
+        switch (first) {
+            case "login", "unregister" -> maskIdx = new int[]{0};
+            case "register", "changepassword" -> maskIdx = new int[]{0, 1};
+            case "authlink" -> maskIdx = new int[]{1};
+            case "2fa" -> maskIdx = (args.length > 1) ? new int[]{args.length - 1} : new int[]{};
+            case "authadmin" -> {
+                if (args.length > 2 && args[0].equalsIgnoreCase("resetpassword")) {
+                    maskIdx = new int[]{2};
+                } else {
+                    maskIdx = new int[]{};
+                }
+            }
+            default -> maskIdx = new int[]{};
+        }
+        StringBuilder sb = new StringBuilder("/").append(first);
+        for (int i = 0; i < args.length; i++) {
+            sb.append(' ');
+            boolean mask = false;
+            for (int idx : maskIdx) {
+                if (idx == i) {
+                    mask = true;
+                    break;
+                }
+            }
+            sb.append(mask ? "*****" : args[i]);
+        }
+        return sb.toString();
+    }
+
     private boolean isAuthCommand(String name) {
-        return name.equals("login") || name.equals("register")
+        // Termasuk alias: /l (login), /reg (register)
+        return name.equals("login") || name.equals("l") || name.equals("register")
+                || name.equals("reg") || name.equals("logout")
                 || name.equals("2fa") || name.equals("changepassword")
                 || name.equals("unregister") || name.equals("authlink")
                 || name.equals("sessions") || name.equals("premium");
     }
 
+    /**
+     * Petakan alias ke nama command utama (untuk handleCommand + masking).
+     */
+    private String canonicalCommand(String name) {
+        if (name.equals("l")) return "login";
+        if (name.equals("reg")) return "register";
+        return name;
+    }
+
     private String[] parseArgs(String message, String first) {
-        // Potong "/<command> " lalu split sisanya
-        String rest = message.substring(first.length() + 1).trim();
+        // Cari "/<command>" di message ASLI dengan pencocokan case-insensitive
+        // (pemain bisa mengetik "/Login pass" atau "/LOGIN pass") — potong sampai
+        // akhir command, sisanya adalah argumen. Preserve case argumen (password!).
+        String msg = message;
+        int idx = -1;
+        String prefix = "/" + first;
+        for (int i = 0; i <= msg.length() - prefix.length(); i++) {
+            if (msg.regionMatches(true, i, prefix, 0, prefix.length())) {
+                // pastikan ini batas command (bukan "/loginfake"): karakter setelah
+                // command harus spasi/akhir, dan sebelumnya harus awal atau spasi
+                int after = i + prefix.length();
+                boolean boundary = after >= msg.length() || msg.charAt(after) == ' ';
+                boolean beforeOk = i == 0 || msg.charAt(i - 1) == ' ';
+                if (boundary && beforeOk) {
+                    idx = i;
+                    break;
+                }
+            }
+        }
+        if (idx < 0) return new String[0];
+        String rest = msg.substring(idx + prefix.length()).trim();
         if (rest.isEmpty()) return new String[0];
         return rest.split("\\s+");
     }
@@ -426,11 +502,13 @@ public class PlayerListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        plugin.getAuthManager().invalidate(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        plugin.getAuthManager().invalidate(uuid);
+        // Bersihkan state freeze (FreezeManager.unfreeze mengecek isOnline di dalamnya,
+        // jadi aman dipanggil saat quit — hanya membersihkan set frozen + task title).
         plugin.getFreezeManager().unfreeze(event.getPlayer());
-        if (event.getPlayer().isOnline()) { // hanya tutup UI jika masih ada koneksi
-            plugin.getUiManager().close(event.getPlayer());
-        }
+        // Tutup UI auth (dialog/anvil) supaya tidak "nyangkut" jika pemain reconnect.
+        plugin.getUiManager().close(event.getPlayer());
     }
 
     // ---------- Anvil UI fallback ----------

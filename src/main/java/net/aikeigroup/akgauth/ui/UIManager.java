@@ -61,6 +61,11 @@ public class UIManager {
     }
 
     public void cleanup() {
-        authUiActive.clear();
+        // Hapus hanya UUID pemain yang sudah tidak online — jangan ganggu
+        // pemain yang sedang dalam sesi auth (dialog/form terbuka).
+        authUiActive.removeIf(uuid -> {
+            org.bukkit.entity.Player p = plugin.getServer().getPlayer(uuid);
+            return p == null || !p.isOnline();
+        });
     }
 }

@@ -17,13 +17,10 @@ Penyebab: versi lama dengan `org.sqlite` ter-relokasi oleh shade.
 
 ## Pemain tidak di-freeze / tidak ada prompt login
 
-- **Penyebab paling umum (sebelum v1.0.7)**: `akgauth.bypass` default `op`
-  → pemain OP otomatis bypass. **Solusi**: pakai ≥ v1.0.7 (default `false`),
-  atau hapus permission `akgauth.bypass` dari player/group di LuckPerms.
+- Sejak **v1.3.1**, permission bypass (`akgauth.bypass`) telah **dihapus total**. Semua pemain tanpa terkecuali wajib login.
 - Periksa log join:
-  - `[AKGAuth] ... di-bypass (akgauth.bypass)` → pemain punya permission bypass.
   - `[AKGAuth] ... = pemain Bedrock (Floodgate) — auto-auth` → benar Bedrock
-    auto-auth; matikan dengan `bedrock.auto-authenticate: false`.
+    auto-auth; matikan dengan `bedrock.auto-authenticate: false` jika ingin pemain Bedrock juga login password.
   - `[AKGAuth] ... di-freeze & diminta login/register` → alur normal.
 
 ## Dialog login error `No variables in macro`

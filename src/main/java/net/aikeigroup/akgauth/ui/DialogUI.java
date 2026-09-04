@@ -62,9 +62,9 @@ public class DialogUI {
             DialogInstancesProvider p = DialogInstancesProvider.instance();
 
             Component title = Component.text("AKGAuth").color(NamedTextColor.GOLD);
-            Component prompt = Component.text(mustRegister
-                    ? lang.raw("freeze.register-prompt")
-                    : lang.raw("freeze.login-prompt"));
+            Component prompt = lang.msg(mustRegister
+                    ? "freeze.register-prompt"
+                    : "freeze.login-prompt");
 
             final String inputKey = "akgauth_password";
 

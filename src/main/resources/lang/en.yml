@@ -4,7 +4,7 @@
 prefix: '<dark_gray>[<gold>AKG<dark_gray>] <gray>'
 
 register:
-  usage: '<red>Usage: /register <password> <confirm>'
+  usage: '<red>Usage: /register <password> <confirm-password>'
   success: '<green>Account registered! You are now logged in.'
   already: '<red>You are already registered. Use /login <password>.'
   mismatch: '<red>Password confirmation does not match.'
@@ -12,19 +12,22 @@ register:
   too-long: '<red>Password is too long (maximum %max% characters).'
   invalid-char: '<red>Password contains invalid characters.'
   disabled: '<red>Registration is currently disabled.'
-  captcha: '<yellow>Verification: type this number in chat: %code%'
-  captcha-wrong: '<red>Wrong verification. Please run /register again.'
+  captcha: '<yellow>Verification: type /login <gold>%code%<yellow> to continue'
+  captcha-wrong: '<red>Wrong verification. Try again.'
 
 login:
   usage: '<red>Usage: /login <password>'
   success: '<green>Login successful. Welcome, %player%!'
-  not-registered: '<red>You are not registered. Use /register <password> <confirm>.'
+  not-registered: '<red>You are not registered. Use /register <password> <confirm-password>.'
   wrong: '<red>Wrong password.'
   locked: '<red>Too many failed attempts. Try again in %minutes% minutes.'
   delay: '<yellow>Please wait %seconds% seconds before trying again.'
   already: '<green>You are already logged in.'
   premium-auto: '<green>Premium account verified. Auto-login successful, %player%!'
   not-required: '<green>You do not need to log in on this server.'
+
+logout:
+  success: '<green>You have been logged out. All active sessions were revoked.'
 
 changepassword:
   usage: '<red>Usage: /changepassword <old> <new>'
@@ -40,6 +43,7 @@ unregister:
 twofa:
   usage: '<red>Usage: /2fa enable|disable|verify <code>'
   enabled: '<green>2FA enabled! Scan the QR/secret in your authenticator app: <gold>%secret%'
+  qr: '<gray>QR Code: %qr%'
   already-enabled: '<yellow>2FA is already enabled.'
   disabled: '<green>2FA disabled.'
   not-enabled: '<red>2FA is not enabled.'
@@ -50,6 +54,7 @@ twofa:
   wrong-code: '<red>Wrong 2FA code.'
 
 premium:
+  disabled: '<yellow>Automatic premium authentication is disabled for security. All players must authenticate using passwords.'
   confirm-success: '<green>Premium status updated: %status%'
   not-verified: '<red>Could not verify premium status right now.'
   status: '<yellow>Premium status of %player%: %status%'
@@ -71,7 +76,12 @@ sessions:
 
 authadmin:
   no-permission: '<red>You do not have permission.'
+  not-found: '<red>Player %player% not found in database.'
   forcelogin: '<green>%player% forced to log in.'
+  logout: '<green>%player% forced to log out.'
+  logoutall: '<green>%count% players forced to log out.'
+  logoutall-empty: '<gray>No players online to log out.'
+  logout-kick: '<red>Your account was logged out by an admin. Please log in again.'
   unregister: '<green>Account %player% deleted.'
   resetpassword: '<green>Password of %player% reset.'
   setpremium: '<green>Premium status of %player% set to: %status%'
@@ -84,15 +94,27 @@ authadmin:
     header: '<gold>Login history of %player%:'
     entry: '<gray>%time% %result% %ip% (%device%)'
     empty: '<gray>No login history.'
+  alts:
+    header: '<gold>Linked alt accounts for <yellow>%player% <gray>(%count% accounts):'
+    entry: '<gray>- <yellow>%username% <gray>(IP: %ip%, Last seen: %last_seen%)'
+    empty: '<gray>No linked alt accounts found for %player%.'
+  iphistory:
+    header: '<gold>Permanent IP history for <yellow>%player% <gray>(%count% IPs):'
+    entry: '<gray>- <aqua>%ip% <gray>(Logins: %count%x, First: %first%, Last: %last%)'
+    empty: '<gray>No IP history recorded for %player%.'
   reload: '<green>AKGAuth configuration reloaded.'
   help: |
     <gold>AKGAuth admin commands:
     <gray>/authadmin forcelogin <player>
+    <gray>/authadmin logout <player>
+    <gray>/authadmin logoutall
     <gray>/authadmin unregister <player>
     <gray>/authadmin resetpassword <player> <newpass>
     <gray>/authadmin setpremium <player> <true|false>
     <gray>/authadmin migrate <AuthMe|nLogin|JPremium|LibrePremium>
     <gray>/authadmin logs <player>
+    <gray>/authadmin alts <player|ip>
+    <gray>/authadmin iphistory <player>
     <gray>/authadmin reload
 
 errors:
@@ -105,7 +127,7 @@ freeze:
   title: '<red>AKGAuth'
   subtitle: '<yellow>Please log in or register'
   login-prompt: '<yellow>Use /login <password>'
-  register-prompt: '<yellow>Use /register <password> <confirm>'
+  register-prompt: '<yellow>Use /register <password> <confirm-password>'
   timeout-kick: '<red>Login/registration time expired.'
   chat-blocked: '<red>You are not logged in. Use /login or /register.'
   action-blocked: '<red>You are not logged in. Use /login or /register.'

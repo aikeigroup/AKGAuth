@@ -84,9 +84,12 @@ premium-detection:
 
 # ------------------------------------------------------------
 # sessions — remember-me / sesi aktif
+# KEAMANAN: dinonaktifkan (false) secara default. Pada server offline/cracked,
+# auto-login berbasis IP berisiko dibajak oleh orang lain pada IP/Wi-Fi/Warnet/
+# CGNAT yang sama ketika pemain asli sedang offline. Setiap pemain wajib /login.
 # ------------------------------------------------------------
 sessions:
-  enabled: true
+  enabled: false
   # durasi token sesi (hari); 0 = sesi hanya bertahan selama online
   token-ttl-days: 7
   # kebijakan satu sesi: kick-old | deny-new | allow-multi

@@ -43,6 +43,7 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private FormUI formUI;
     private net.aikeigroup.akgauth.ui.AnvilUI anvilUI;
     private AuthCommands authCommands;
+    private net.aikeigroup.akgauth.commands.AdminCommands adminCommands;
     private net.aikeigroup.akgauth.dashboard.DashboardServer dashboard;
     private net.aikeigroup.akgauth.listeners.PlayerListener playerListener;
 
@@ -51,6 +52,14 @@ public final class AKGAuthPlugin extends JavaPlugin {
         try {
             long start = System.currentTimeMillis();
             getLogger().info("Memuat AKGAuth v" + getPluginMeta().getVersion() + "...");
+
+            // 0. Keamanan: matikan log-command server supaya password dari
+            // /login, /register, /changepassword, /unregister, /authlink,
+            // /authadmin resetpassword TIDAK pernah tercetak di console/log
+            // ("issued server command: ..."). Baris ini dicetak oleh server
+            // (bukan plugin), jadi satu-satunya cara mencegahnya adalah menulis
+            // spigot.yml (commands.log) & paper-global.yml (logging.log-commands).
+            disableCommandLogging();
 
             // 1. Config
             saveDefaultConfig();
@@ -75,6 +84,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
             // 5. Core auth
             authManager = new AuthManager(this);
+            // Backfill riwayat IP dari login_logs jika ip_history masih kosong (async)
+            getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                authManager.getIpHistoryDAO().backfillFromLogsIfEmpty();
+            });
 
             // 6. Integrations (soft-dependency, graceful)
             luckPermsHook = new LuckPermsHook(this);
@@ -84,7 +97,6 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
             premiumDetection = new PremiumDetection(this);
             premiumDetection.tryInit();
-            premiumDetection.registerPacketListener();
 
             // 7. UI
             uiManager = new UIManager(this);
@@ -95,7 +107,8 @@ public final class AKGAuthPlugin extends JavaPlugin {
             // 8. Commands
             authCommands = new AuthCommands(this);
             authCommands.register();
-            new AdminCommands(this).register();
+            adminCommands = new net.aikeigroup.akgauth.commands.AdminCommands(this);
+            adminCommands.register();
 
             // 8b. Public API via ServicesManager (PRD 5.9)
             getServer().getServicesManager().register(
@@ -133,6 +146,48 @@ public final class AKGAuthPlugin extends JavaPlugin {
             getLogger().severe("Gagal menginisialisasi AKGAuth: " + e.getMessage());
             e.printStackTrace();
             getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    /**
+     * Matikan logging command server. Baris "<playername> issued server command:
+     * <command>" dicetak oleh Spigot/Paper di level server internal (sebelum
+     * PlayerCommandPreprocessEvent di-fire), jadi cancel event TIDAK bisa
+     * mencegahnya — satu-satunya sumber adalah spigot.yml `commands.log`.
+     *
+     * Dua lapis:
+     *  1. Tulis `commands.log: false` ke spigot.yml (permanen, berlaku restart).
+     *  2. Set field static SpigotConfig.commandsLog via refleksi (langsung
+     *     efektif tanpa restart).
+     */
+    private void disableCommandLogging() {
+        try {
+            // 1) Permanen: ubah spigot.yml
+            File spigot = new File("spigot.yml");
+            if (spigot.exists()) {
+                org.bukkit.configuration.file.YamlConfiguration yml =
+                        org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(spigot);
+                if (yml.getBoolean("commands.log", true)) {
+                    yml.set("commands.log", false);
+                    yml.save(spigot);
+                    getLogger().info("[AKGAuth] spigot.yml commands.log dimatikan (anti password-leak).");
+                }
+            }
+            // 2) Runtime: set SpigotConfig.commandsLog = false via refleksi
+            //    (berlaku SEKARANG, tanpa menunggu restart).
+            try {
+                Class<?> spigotConfig = Class.forName("org.spigotmc.SpigotConfig");
+                java.lang.reflect.Field f = spigotConfig.getField("commandsLog");
+                if (f.getBoolean(null)) {
+                    f.setBoolean(null, false);
+                    getLogger().info("[AKGAuth] commandsLog dinonaktifkan saat runtime (anti password-leak).");
+                }
+            } catch (Throwable ignored) {
+                // Refleksi gagal — perubahan spigot.yml tetap berlaku saat restart.
+            }
+        } catch (Throwable t) {
+            getLogger().warning("[AKGAuth] Gagal mematikan log-commands otomatis: " + t.getMessage()
+                    + " — set commands.log: false di spigot.yml manual untuk mencegah password tampil di console.");
         }
     }
 
@@ -214,6 +269,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public AuthCommands getAuthCommands() {
         return authCommands;
+    }
+
+    public net.aikeigroup.akgauth.commands.AdminCommands getAdminCommands() {
+        return adminCommands;
     }
 
     public LuckPermsHook getLuckPermsHook() {
