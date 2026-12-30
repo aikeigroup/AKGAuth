@@ -339,7 +339,8 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
-        if (isFrozen(event.getPlayer())) {
+        if (isFrozen(event.getPlayer())
+                && event.getCause() != org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN) {
             event.setCancelled(true);
         }
     }
