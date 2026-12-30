@@ -61,7 +61,9 @@ public class ConfigUpdater {
             if (defaults.isConfigurationSection(key)) continue;
 
             Object defaultValue = defaults.get(key);
-            if (!user.contains(key)) {
+            // Gunakan contains(key, true) agar hanya mengecek nilai yang benar-benar
+            // ada di file config.yml user (mengabaikan defaults bawaan dari JAR).
+            if (!user.contains(key, true)) {
                 // Field baru -> insert default
                 user.set(key, defaultValue);
                 inserted.add(key);

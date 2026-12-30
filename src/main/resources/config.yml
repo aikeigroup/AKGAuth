@@ -118,6 +118,8 @@ bedrock:
 # premium — opsi akun premium
 # ------------------------------------------------------------
 premium:
+  # aktifkan perintah /premium (verifikasi & label akun premium Mojang)
+  enabled: true
   # pemain premium boleh menyetel password cadangan (anti session-hijack)
   allow-backup-password: true
 

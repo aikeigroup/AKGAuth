@@ -471,7 +471,66 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
 
     private boolean premium(Player player, String[] args) {
         Lang lang = plugin.getLang();
-        lang.send(player, "premium.disabled");
+        if (!plugin.getAkgauthConfig().isPremiumEnabled()) {
+            lang.send(player, "premium.disabled");
+            return true;
+        }
+
+        AuthManager am = plugin.getAuthManager();
+        UUID uuid = player.getUniqueId();
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
+
+        if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
+            boolean current = Boolean.TRUE.equals(am.getPremiumStatus(uuid));
+            lang.send(player, "premium.status",
+                    "player", player.getName(),
+                    "status", String.valueOf(current));
+            return true;
+        }
+
+        if (args[0].equalsIgnoreCase("confirm")) {
+            if (am.isBedrock(uuid)) {
+                lang.send(player, "premium.not-verified");
+                return true;
+            }
+            String name = player.getName();
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                boolean verified = plugin.getPremiumDetection().isPremiumName(name);
+                if (!verified) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "premium.not-verified"));
+                    return;
+                }
+                try {
+                    am.getPlayerDAO().setPremium(uuid, true, System.currentTimeMillis());
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        am.setPremiumStatus(uuid, true);
+                        plugin.getServer().getPluginManager().callEvent(
+                                new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, true));
+                        var lp = plugin.getLuckPermsHook();
+                        if (lp != null && lp.isActive()) {
+                            String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
+                            if (!premiumGroup.isEmpty()) {
+                                lp.setPrimaryGroup(uuid, premiumGroup);
+                            }
+                        }
+                        lang.send(player, "premium.confirm-success", "status", "true");
+                    });
+                } catch (SQLException e) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "errors.db-error"));
+                }
+            });
+            return true;
+        }
+
+        boolean current = Boolean.TRUE.equals(am.getPremiumStatus(uuid));
+        lang.send(player, "premium.status",
+                "player", player.getName(),
+                "status", String.valueOf(current));
         return true;
     }
 

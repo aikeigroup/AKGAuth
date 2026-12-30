@@ -187,6 +187,10 @@ public class Config {
     }
 
     // --- Premium options ---
+    public boolean isPremiumEnabled() {
+        return c.getBoolean("premium.enabled", true);
+    }
+
     public boolean isAllowBackupPassword() {
         return c.getBoolean("premium.allow-backup-password", true);
     }
