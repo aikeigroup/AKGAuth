@@ -157,6 +157,7 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
                 }
                 channel.closeFuture().addListener(f -> sessions.remove(channel));
 
+                plugin.getLogger().info("[PremiumPacket] Memulai verifikasi kriptografis untuk " + username);
                 WrapperLoginServerEncryptionRequest encReq = new WrapperLoginServerEncryptionRequest(
                         "", keyPair.getPublic(), token, true);
                 PacketEvents.getAPI().getProtocolManager().sendPacketSilently(channel, encReq);
@@ -220,10 +221,17 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
             }
 
             // Aktifkan enkripsi di Netty/Connection sebelum verifikasi hasJoined
-            // (sama seperti FastLoginPlus VerifyResponseTask.installEncryption)
-            Boolean encrypted = channel.eventLoop().submit(() ->
-                    channel.isActive() && enableConnectionEncryption(channel, secret)).syncUninterruptibly().getNow();
-            if (!Boolean.TRUE.equals(encrypted)) {
+            // (sama seperti FastLoginPlus VerifyResponseTask.installEncryption).
+            // Hindari syncUninterruptibly() jika sudah berada di thread event loop (mencegah deadlock/exception).
+            boolean encrypted;
+            if (channel.eventLoop().inEventLoop()) {
+                encrypted = channel.isActive() && enableConnectionEncryption(channel, secret);
+            } else {
+                encrypted = Boolean.TRUE.equals(channel.eventLoop().submit(() ->
+                        channel.isActive() && enableConnectionEncryption(channel, secret))
+                        .syncUninterruptibly().getNow());
+            }
+            if (!encrypted) {
                 disconnect(channel, "Gagal mengaktifkan enkripsi koneksi.");
                 return;
             }
@@ -266,12 +274,15 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
                     }
                     UUID offlineUuid = OfflineUUID.fromName(realName);
                     detection.cacheResult(offlineUuid, true);
+                    plugin.getLogger().info("[PremiumPacket] Verifikasi Mojang sukses untuk " + realName);
                     replayLoginStart(channel, session.clientVersion(), realName,
                             session.signatureData(), offlineUuid);
                     return;
                 }
 
                 // HTTP 204 = sesi ditolak oleh Mojang (bukan akun premium / sesi palsu)
+                plugin.getLogger().warning("[PremiumPacket] Mojang menolak sesi " + session.username()
+                        + " (HTTP " + resp.statusCode() + ").");
                 disconnect(channel, "Sesi Mojang tidak valid. Pastikan kamu login dengan akun Minecraft resmi.");
                 return;
             } catch (IOException e) {

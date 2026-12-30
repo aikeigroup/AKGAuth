@@ -19,7 +19,6 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.PlayerChatEvent;
 import org.bukkit.inventory.ItemStack;
 
 import java.net.InetSocketAddress;
@@ -321,15 +320,6 @@ public class PlayerListener implements Listener {
     public void onDamage(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player p && isFrozen(p)) {
             event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onChat(PlayerChatEvent event) {
-        if (isFrozen(event.getPlayer())) {
-            event.setCancelled(true);
-            // izinkan perintah auth via chat? tidak; arahkan ke command
-            event.getPlayer().sendMessage(plugin.getLang().prefixed("freeze.chat-blocked"));
         }
     }
 

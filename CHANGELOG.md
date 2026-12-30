@@ -1,5 +1,13 @@
 # Changelog AKGAuth
 
+## v1.4.3 (2026-12-31) — Fix Deadlock Event Loop Enkripsi & Hapus `PlayerChatEvent`
+
+### Bugfix
+- **Upgrade PacketEvents ke `2.15.1`**: Menambahkan dukungan penuh untuk Paper/Minecraft **26.3** (sebelumnya `2.13.0` hanya sampai `V_26_2`).
+- **Perbaikan `PacketEventsLoginListener`**: Cek `channel.eventLoop().inEventLoop()` sebelum memanggil `syncUninterruptibly()` agar tidak terjadi deadlock/exception saat memasang enkripsi Netty di thread event loop.
+- **Logging Diagnostik `[PremiumPacket]`**: Menambahkan log saat memulai handshake enkripsi, hasil verifikasi Mojang sukses, atau penolakan HTTP.
+- **Hapus `PlayerChatEvent` Deprecated**: Menghapus listener `onChat(PlayerChatEvent)` dari `PlayerListener` karena Paper sudah memakai `onAsyncChat(AsyncChatEvent)`.
+
 ## v1.4.2 (2026-12-31) — Perbaikan Deteksi PacketEvents (`tryInit`)
 
 ### Bugfix & Peningkatan
