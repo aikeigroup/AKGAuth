@@ -491,7 +491,9 @@ public class PlayerListener implements Listener {
     private String maskSensitiveCommand(String first, String[] args) {
         int[] maskIdx;
         switch (first) {
-            case "login", "unregister" -> maskIdx = new int[]{0};
+            case "login", "unregister", "cracked" -> maskIdx = new int[]{0};
+            case "premium" -> maskIdx = (args.length >= 2 && args[1].equalsIgnoreCase("confirm"))
+                    ? new int[]{0} : new int[]{};
             case "register", "changepassword" -> maskIdx = new int[]{0, 1};
             case "authlink" -> maskIdx = new int[]{1};
             case "2fa" -> maskIdx = (args.length > 1) ? new int[]{args.length - 1} : new int[]{};
@@ -525,7 +527,8 @@ public class PlayerListener implements Listener {
                 || name.equals("reg") || name.equals("logout")
                 || name.equals("2fa") || name.equals("changepassword")
                 || name.equals("unregister") || name.equals("authlink")
-                || name.equals("sessions") || name.equals("premium");
+                || name.equals("sessions") || name.equals("premium")
+                || name.equals("cracked");
     }
 
     /**

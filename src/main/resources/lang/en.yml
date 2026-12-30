@@ -55,9 +55,19 @@ twofa:
 
 premium:
   disabled: '<yellow>Automatic premium authentication is disabled for security. All players must authenticate using passwords.'
+  usage: '<red>Usage: /premium <password> confirm'
+  already: '<yellow>Your account is already marked as premium.'
+  wrong-password: '<red>Wrong password.'
   confirm-success: '<green>Premium status updated: %status%'
   not-verified: '<red>Could not verify premium status right now.'
   status: '<yellow>Premium status of %player%: %status%'
+
+cracked:
+  usage: '<red>Usage: /cracked <password>'
+  success: '<green>Premium status disabled. Your account is now in cracked/password mode.'
+  not-premium: '<yellow>Your account is not marked as premium.'
+  wrong-password: '<red>Wrong password.'
+  no-password: '<red>Your account has no password set. Contact an admin to reset your password first.'
 
 authlink:
   usage: '<red>Usage: /authlink <java-username> <java-password>'

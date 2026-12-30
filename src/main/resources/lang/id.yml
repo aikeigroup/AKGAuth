@@ -55,9 +55,19 @@ twofa:
 
 premium:
   disabled: '<yellow>Fitur autentikasi premium otomatis dinonaktifkan demi keamanan. Semua pemain wajib login menggunakan password.'
+  usage: '<red>Gunakan: /premium <password> confirm'
+  already: '<yellow>Akun kamu sudah berstatus premium.'
+  wrong-password: '<red>Password salah.'
   confirm-success: '<green>Status premium diperbarui: %status%'
   not-verified: '<red>Tidak bisa memverifikasi status premium sekarang.'
   status: '<yellow>Status premium %player%: %status%'
+
+cracked:
+  usage: '<red>Gunakan: /cracked <password>'
+  success: '<green>Status premium dinonaktifkan. Akun kamu sekarang menggunakan mode cracked/password.'
+  not-premium: '<yellow>Akun kamu tidak berstatus premium.'
+  wrong-password: '<red>Password salah.'
+  no-password: '<red>Akun kamu belum memiliki password. Hubungi admin untuk reset password terlebih dahulu.'
 
 authlink:
   usage: '<red>Gunakan: /authlink <username-java> <password-java>'

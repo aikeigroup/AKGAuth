@@ -35,8 +35,12 @@ commands:
     usage: /2fa enable|disable|verify <code>
     permission: akgauth.use
   premium:
-    description: Verifikasi ulang status premium
-    usage: /premium confirm
+    description: Verifikasi status premium
+    usage: /premium <password> confirm
+    permission: akgauth.use
+  cracked:
+    description: Nonaktifkan status premium untuk akun sendiri
+    usage: /cracked <password>
     permission: akgauth.use
   authlink:
     description: Tautkan akun Bedrock ke akun Java

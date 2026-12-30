@@ -50,6 +50,7 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
         plugin.getCommand("unregister").setExecutor(this);
         plugin.getCommand("2fa").setExecutor(this);
         plugin.getCommand("premium").setExecutor(this);
+        plugin.getCommand("cracked").setExecutor(this);
         plugin.getCommand("authlink").setExecutor(this);
         plugin.getCommand("sessions").setExecutor(this);
     }
@@ -93,6 +94,7 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             case "unregister" -> unregister(player, args);
             case "2fa" -> twofa(player, args);
             case "premium" -> premium(player, args);
+            case "cracked" -> cracked(player, args);
             case "authlink" -> authlink(player, args);
             case "sessions" -> sessions(player, args);
             default -> false;
@@ -491,46 +493,116 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (args[0].equalsIgnoreCase("confirm")) {
-            if (am.isBedrock(uuid)) {
-                lang.send(player, "premium.not-verified");
-                return true;
-            }
-            String name = player.getName();
-            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        if (args.length < 2 || !args[1].equalsIgnoreCase("confirm")) {
+            lang.send(player, "premium.usage");
+            return true;
+        }
+
+        if (am.isBedrock(uuid)) {
+            lang.send(player, "premium.not-verified");
+            return true;
+        }
+
+        String password = args[0];
+        String name = player.getName();
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                var rowOpt = am.getPlayerDAO().findByUuid(uuid);
+                if (rowOpt.isEmpty()) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "premium.not-verified"));
+                    return;
+                }
+                var row = rowOpt.get();
+                if (row.premium()) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "premium.already"));
+                    return;
+                }
+                if (row.passwordHash() != null && !am.getHasher().verify(password, row.passwordHash())) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "premium.wrong-password"));
+                    return;
+                }
                 boolean verified = plugin.getPremiumDetection().isPremiumName(name);
                 if (!verified) {
                     plugin.getServer().getScheduler().runTask(plugin, () ->
                             lang.send(player, "premium.not-verified"));
                     return;
                 }
-                try {
-                    am.getPlayerDAO().setPremium(uuid, true, System.currentTimeMillis());
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        am.setPremiumStatus(uuid, true);
-                        plugin.getServer().getPluginManager().callEvent(
-                                new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, true));
-                        var lp = plugin.getLuckPermsHook();
-                        if (lp != null && lp.isActive()) {
-                            String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
-                            if (!premiumGroup.isEmpty()) {
-                                lp.setPrimaryGroup(uuid, premiumGroup);
-                            }
+                am.getPlayerDAO().setPremium(uuid, true, System.currentTimeMillis());
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    am.setPremiumStatus(uuid, true);
+                    plugin.getServer().getPluginManager().callEvent(
+                            new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, true));
+                    var lp = plugin.getLuckPermsHook();
+                    if (lp != null && lp.isActive()) {
+                        String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
+                        if (!premiumGroup.isEmpty()) {
+                            lp.setPrimaryGroup(uuid, premiumGroup);
                         }
-                        lang.send(player, "premium.confirm-success", "status", "true");
-                    });
-                } catch (SQLException e) {
-                    plugin.getServer().getScheduler().runTask(plugin, () ->
-                            lang.send(player, "errors.db-error"));
-                }
-            });
+                    }
+                    lang.send(player, "premium.confirm-success", "status", "true");
+                });
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
+            }
+        });
+        return true;
+    }
+
+    // ---------- /cracked ----------
+
+    private boolean cracked(Player player, String[] args) {
+        Lang lang = plugin.getLang();
+        AuthManager am = plugin.getAuthManager();
+        UUID uuid = player.getUniqueId();
+        if (!am.isAuthenticated(uuid)) {
+            lang.send(player, "errors.not-authenticated");
+            return true;
+        }
+        if (am.isBedrock(uuid)) {
+            lang.send(player, "cracked.not-premium");
+            return true;
+        }
+        if (args.length < 1) {
+            lang.send(player, "cracked.usage");
             return true;
         }
 
-        boolean current = Boolean.TRUE.equals(am.getPremiumStatus(uuid));
-        lang.send(player, "premium.status",
-                "player", player.getName(),
-                "status", String.valueOf(current));
+        String password = args[0];
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                var rowOpt = am.getPlayerDAO().findByUuid(uuid);
+                if (rowOpt.isEmpty() || !rowOpt.get().premium()) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "cracked.not-premium"));
+                    return;
+                }
+                var row = rowOpt.get();
+                if (row.passwordHash() == null) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "cracked.no-password"));
+                    return;
+                }
+                if (!am.getHasher().verify(password, row.passwordHash())) {
+                    plugin.getServer().getScheduler().runTask(plugin, () ->
+                            lang.send(player, "cracked.wrong-password"));
+                    return;
+                }
+                am.getPlayerDAO().setPremium(uuid, false, 0L);
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    am.setPremiumStatus(uuid, false);
+                    plugin.getServer().getPluginManager().callEvent(
+                            new net.aikeigroup.akgauth.api.events.PremiumStatusDetectedEvent(player, false));
+                    lang.send(player, "cracked.success");
+                });
+            } catch (SQLException e) {
+                plugin.getServer().getScheduler().runTask(plugin, () ->
+                        lang.send(player, "errors.db-error"));
+            }
+        });
         return true;
     }
 
