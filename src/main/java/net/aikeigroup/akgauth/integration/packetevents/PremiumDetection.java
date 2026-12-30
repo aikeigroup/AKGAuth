@@ -25,11 +25,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class PremiumDetection {
 
+    private static final long VERIFIED_CACHE_TTL_MS = 15_000L;
+
     private final AKGAuthPlugin plugin;
     private final HttpClient httpClient;
     // name -> (hasil, timestamp) — TTL memakai premium-detection.cache-minutes
     private final ConcurrentHashMap<String, CachedPremium> nameCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, Boolean> verifiedCache = new ConcurrentHashMap<>();
+    // uuid -> (hasil verifikasi kriptografis, timestamp) — TTL singkat 15 detik & satu-kali pakai
+    private final ConcurrentHashMap<UUID, CachedPremium> verifiedCache = new ConcurrentHashMap<>();
     private boolean packetEventsActive = false;
     private boolean packetListenerRegistered = false;
     private boolean packetModeWarned = false;
@@ -166,20 +169,35 @@ public class PremiumDetection {
 
     public void cacheResult(UUID uuid, boolean premium) {
         if (uuid != null) {
-            verifiedCache.put(uuid, premium);
+            verifiedCache.put(uuid, new CachedPremium(premium, System.currentTimeMillis()));
+        }
+    }
+
+    public void invalidateVerified(UUID uuid) {
+        if (uuid != null) {
+            verifiedCache.remove(uuid);
         }
     }
 
     public Boolean getCachedResult(UUID uuid) {
-        return uuid == null ? null : verifiedCache.get(uuid);
+        if (uuid == null) return null;
+        CachedPremium cached = verifiedCache.get(uuid);
+        if (cached == null) return null;
+        if (!cached.isFresh(VERIFIED_CACHE_TTL_MS)) {
+            verifiedCache.remove(uuid);
+            return null;
+        }
+        return cached.premium();
     }
 
     /**
      * Konsumsi status verifikasi kriptografis satu-kali untuk UUID ini.
-     * Menghapus entri agar tidak pernah diwariskan ke koneksi berikutnya.
+     * Menghapus entri agar tidak pernah diwariskan ke koneksi berikutnya,
+     * dan menolak entri yang sudah kedaluwarsa (> 15 detik).
      */
     public boolean consumeVerifiedPremium(UUID uuid) {
         if (uuid == null) return false;
-        return Boolean.TRUE.equals(verifiedCache.remove(uuid));
+        CachedPremium cached = verifiedCache.remove(uuid);
+        return cached != null && cached.premium() && cached.isFresh(VERIFIED_CACHE_TTL_MS);
     }
 }

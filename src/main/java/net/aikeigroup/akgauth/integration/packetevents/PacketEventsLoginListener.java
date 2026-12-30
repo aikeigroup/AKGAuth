@@ -238,6 +238,11 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
 
             String legacyHash = getServerIdHashString("", secret, keyPair.getPublic());
             String viaRedirect = resolveViaVersionRedirect(channel, legacyHash);
+            if (viaRedirect == null) {
+                // Fail-closed: ViaVersion 26.4->26.3 redirect hilang/tidak valid
+                disconnect(channel, "Verifikasi ViaVersion 26.4 gagal. Silakan coba masuk kembali.");
+                return;
+            }
             boolean isVia26_4 = !viaRedirect.equals(legacyHash);
             String serverHash = viaRedirect;
 
@@ -297,6 +302,8 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
                     }
                     UUID offlineUuid = OfflineUUID.fromName(realName);
                     detection.cacheResult(offlineUuid, true);
+                    // Jika koneksi terputus sebelum PlayerJoinEvent, langsung batalkan token satu-kali
+                    channel.closeFuture().addListener(f -> detection.invalidateVerified(offlineUuid));
                     plugin.getLogger().info("[PremiumPacket] Verifikasi Mojang sukses untuk " + realName);
                     replayLoginStart(channel, session.clientVersion(), realName,
                             session.signatureData(), offlineUuid);
@@ -445,10 +452,11 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
             }
             plugin.getLogger().warning("[PremiumPacket] ViaVersion 26.4->26.3 redirect tidak ditemukan untuk hash "
                     + legacyHash + " (raw=" + realDigest + ").");
+            return null;
         } catch (Throwable t) {
             plugin.getLogger().warning("[PremiumPacket] Gagal membaca redirect ViaVersion: " + t.getMessage());
+            return null;
         }
-        return legacyHash;
     }
 
     /**

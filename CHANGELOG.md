@@ -1,5 +1,11 @@
 # Changelog AKGAuth
 
+## v1.4.5 (2026-12-31) — Hardening Keamanan `verifiedCache` & ViaVersion Fail-Closed
+
+### Keamanan
+- **TTL 15 detik & Cleanup `closeFuture` pada `verifiedCache`**: Menutup race window jika pemain premium terputus sebelum `PlayerJoinEvent` selesai — token verifikasi satu-kali langsung dihapus saat koneksi tertutup atau lewat 15 detik.
+- **Fail-Closed pada ViaVersion `26.4 -> 26.3`**: Jika redirect `BukkitSessionAuthenticationProvider.redirects` hilang atau gagal dibaca, koneksi langsung diputus alih-alih melanjutkan dengan hash sintetis.
+
 ## v1.4.4 (2026-12-31) — Dukungan Client 26.4 via ViaVersion (`Protocol26_3To26_4`)
 
 ### Bugfix
