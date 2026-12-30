@@ -1,5 +1,11 @@
 # Changelog AKGAuth
 
+## v1.4.4 (2026-12-31) — Dukungan Client 26.4 via ViaVersion (`Protocol26_3To26_4`)
+
+### Bugfix
+- **Dukungan ViaVersion `26.4 -> 26.3` (`PacketEventsLoginListener`)**: Mengambil real Mojang session digest dari `BukkitSessionAuthenticationProvider.redirects` (referensi `ViaLogin.java` FastLoginPlus) ketika client Minecraft 26.4 masuk ke server Paper 26.3 lewat ViaVersion, sehingga verifikasi `hasJoined` tidak lagi ditolak HTTP 204.
+- **Urutan Swap Handler ViaVersion**: Menunggu satu siklus Netty eventLoop sebelum memanggil verifikasi Mojang agar ViaVersion sempat menukar handler `decrypt`/`encrypt` ke cipher 26.4.
+
 ## v1.4.3 (2026-12-31) — Fix Deadlock Event Loop Enkripsi & Hapus `PlayerChatEvent`
 
 ### Bugfix

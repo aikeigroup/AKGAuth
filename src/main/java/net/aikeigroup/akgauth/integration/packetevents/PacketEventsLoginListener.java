@@ -236,12 +236,35 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
                 return;
             }
 
-            String serverHash = getServerIdHashString("", secret, keyPair.getPublic());
-            CompletableFuture.runAsync(() -> verifyWithMojang(session, serverHash), executor)
-                    .exceptionally(t -> {
-                        disconnect(channel, "Verifikasi sesi Mojang gagal.");
-                        return null;
-                    });
+            String legacyHash = getServerIdHashString("", secret, keyPair.getPublic());
+            String viaRedirect = resolveViaVersionRedirect(channel, legacyHash);
+            boolean isVia26_4 = !viaRedirect.equals(legacyHash);
+            String serverHash = viaRedirect;
+
+            plugin.getLogger().info("[PremiumPacket] ENCRYPTION_RESPONSE diterima untuk " + session.username()
+                    + " (secretLen=" + secret.getEncoded().length
+                    + ", hasToken=" + encToken.isPresent()
+                    + ", serverVer=" + PacketEvents.getAPI().getServerManager().getVersion()
+                    + ", via26_4=" + isVia26_4 + ")");
+
+            if (isVia26_4) {
+                // ViaVersion menukar handler decrypt/encrypt segera setelah callback ini selesai.
+                // Tunggu satu tick eventLoop sebelum memanggil verifikasi Mojang & replay LOGIN_START.
+                channel.eventLoop().execute(() -> {
+                    if (!channel.isActive() || !plugin.isEnabled()) return;
+                    CompletableFuture.runAsync(() -> verifyWithMojang(session, serverHash), executor)
+                            .exceptionally(t -> {
+                                disconnect(channel, "Verifikasi sesi Mojang gagal.");
+                                return null;
+                            });
+                });
+            } else {
+                CompletableFuture.runAsync(() -> verifyWithMojang(session, serverHash), executor)
+                        .exceptionally(t -> {
+                            disconnect(channel, "Verifikasi sesi Mojang gagal.");
+                            return null;
+                        });
+            }
         } catch (Throwable t) {
             plugin.getLogger().warning("Gagal memproses ENCRYPTION_RESPONSE untuk "
                     + session.username() + ": " + t.getMessage());
@@ -282,7 +305,11 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
 
                 // HTTP 204 = sesi ditolak oleh Mojang (bukan akun premium / sesi palsu)
                 plugin.getLogger().warning("[PremiumPacket] Mojang menolak sesi " + session.username()
-                        + " (HTTP " + resp.statusCode() + ").");
+                        + " (HTTP " + resp.statusCode()
+                        + ", serverVer=" + PacketEvents.getAPI().getServerManager().getVersion()
+                        + ", clientVer=" + session.clientVersion()
+                        + ", serverHash=" + serverHash
+                        + ", url=" + url + ").");
                 disconnect(channel, "Sesi Mojang tidak valid. Pastikan kamu login dengan akun Minecraft resmi.");
                 return;
             } catch (IOException e) {
@@ -368,6 +395,60 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
             }
         }
         return null;
+    }
+
+    /**
+     * Dukungan ViaVersion (Protocol26_3To26_4) — referensi FastLoginPlus ViaLogin.java:
+     * Saat client 26.4 terhubung ke server Paper 26.3 melalui ViaVersion, Via menerjemahkan
+     * key exchange 26.4 ke ENCRYPTION_RESPONSE RSA sintetis dan menyimpan mapping satu-kali
+     * (syntheticHash -> realMojangDigest) di BukkitSessionAuthenticationProvider.redirects.
+     */
+    private String resolveViaVersionRedirect(Channel channel, String legacyHash) {
+        try {
+            ChannelHandler decoder = channel.pipeline().get("via-decoder");
+            if (decoder == null) return legacyHash;
+
+            ClassLoader loader = decoder.getClass().getClassLoader();
+            Class<?> translator;
+            try {
+                translator = loader.loadClass(
+                        "com.viaversion.viaversion.protocols.v26_3to26_4.Protocol26_3To26_4");
+            } catch (ClassNotFoundException olderVia) {
+                return legacyHash;
+            }
+
+            Object user = decoder.getClass().getMethod("connection").invoke(decoder);
+            Object info = user.getClass().getMethod("getProtocolInfo").invoke(user);
+            Object pipeline = info.getClass().getMethod("getPipeline").invoke(info);
+            if (!Boolean.TRUE.equals(pipeline.getClass().getMethod("contains", Class.class)
+                    .invoke(pipeline, translator))) {
+                return legacyHash;
+            }
+
+            Object manager = loader.loadClass("com.viaversion.viaversion.api.Via")
+                    .getMethod("getManager").invoke(null);
+            Object providers = manager.getClass().getMethod("getProviders").invoke(manager);
+            Class<?> providerType = loader.loadClass(
+                    "com.viaversion.viaversion.protocols.v26_3to26_4.provider.SessionAuthenticationProvider");
+            Object provider = providers.getClass().getMethod("get", Class.class).invoke(providers, providerType);
+            if (provider == null) return legacyHash;
+
+            java.lang.reflect.Field field = loader.loadClass(
+                    "com.viaversion.viaversion.bukkit.providers.BukkitSessionAuthenticationProvider")
+                    .getDeclaredField("redirects");
+            field.setAccessible(true);
+            java.util.Map<?, ?> redirects = (java.util.Map<?, ?>) field.get(provider);
+            Object realDigest = redirects.remove(legacyHash);
+            if (realDigest instanceof String s && s.matches("[0-9A-V]{40}")) {
+                plugin.getLogger().info("[PremiumPacket] ViaVersion 26.4->26.3 redirect diterapkan untuk verifikasi Mojang.");
+                return s;
+            }
+            plugin.getLogger().warning("[PremiumPacket] ViaVersion 26.4->26.3 redirect tidak ditemukan untuk hash "
+                    + legacyHash + " (raw=" + realDigest + ").");
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[PremiumPacket] Gagal membaca redirect ViaVersion: " + t.getMessage());
+        }
+        return legacyHash;
     }
 
     /**
