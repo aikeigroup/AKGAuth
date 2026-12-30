@@ -490,6 +490,11 @@ public class AuthCommands implements CommandExecutor, TabCompleter {
             lang.send(player, "premium.status",
                     "player", player.getName(),
                     "status", String.valueOf(current));
+            if (!current) {
+                lang.send(player, "premium.usage");
+            } else {
+                lang.send(player, "cracked.usage");
+            }
             return true;
         }
 

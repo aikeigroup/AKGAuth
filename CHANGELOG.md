@@ -1,5 +1,11 @@
 # Changelog AKGAuth
 
+## v1.4.2 (2026-12-31) — Perbaikan Deteksi PacketEvents (`tryInit`)
+
+### Bugfix & Peningkatan
+- **Perbaikan `PremiumDetection.tryInit()`**: Menghapus `Class.forName("io.github.retrooper...")` (nama package lama yang menyebabkan `ClassNotFoundException` sehingga mode `packet` selalu fallback ke `offline`) dan langsung mengecek `PacketEvents.getAPI()` yang aman terhadap relocation `maven-shade-plugin`.
+- **`/premium` Menampilkan Status & Command**: Saat menjalankan `/premium` atau `/premium status`, selain menampilkan status premium saat ini, plugin juga langsung menampilkan usage `/premium <password> confirm` (jika belum premium) atau `/cracked <password>` (jika sudah premium).
+
 ## v1.4.1 (2026-12-31) — Pengamanan `/premium`, Command `/cracked`, & Dokumentasi Lengkap
 
 ### Keamanan & Perintah Pemain

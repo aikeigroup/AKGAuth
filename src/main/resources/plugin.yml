@@ -1,5 +1,5 @@
 name: AKGAuth
-version: '1.4.1'
+version: '1.4.2'
 main: net.aikeigroup.akgauth.AKGAuthPlugin
 api-version: '1.21'
 prefix: AKGAuth

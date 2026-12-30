@@ -50,10 +50,9 @@ public class PremiumDetection {
 
     public void tryInit() {
         try {
-            Class.forName("io.github.retrooper.packetevents.event.PacketListenerAbstract");
-            Class.forName("com.github.retrooper.packetevents.PacketEvents");
-            packetEventsActive = com.github.retrooper.packetevents.PacketEvents.getAPI() != null
-                    && com.github.retrooper.packetevents.PacketEvents.getAPI().isInitialized();
+            com.github.retrooper.packetevents.PacketEventsAPI<?> api =
+                    com.github.retrooper.packetevents.PacketEvents.getAPI();
+            packetEventsActive = api != null && api.isInitialized();
             if (packetEventsActive) {
                 plugin.getLogger().info("PacketEvents siap — mode deteksi premium kriptografis tersedia.");
             } else {
@@ -61,7 +60,7 @@ public class PremiumDetection {
             }
         } catch (Throwable t) {
             packetEventsActive = false;
-            plugin.getLogger().info("PacketEvents tidak terdeteksi — memakai mode non-packet untuk deteksi premium.");
+            plugin.getLogger().info("PacketEvents tidak terdeteksi (" + t.getMessage() + ") — memakai mode non-packet untuk deteksi premium.");
         }
     }
 
