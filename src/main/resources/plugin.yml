@@ -4,7 +4,7 @@ main: net.aikeigroup.akgauth.AKGAuthPlugin
 api-version: '1.21'
 prefix: AKGAuth
 authors: [aikeigroup]
-description: Plugin autentikasi premium/cracked/Bedrock untuk Paper 26.2
+description: Plugin autentikasi premium/cracked/Bedrock untuk Paper 26.2 - 26.4.1
 website: https://aikeigroup.net
 softdepend: [LuckPerms, floodgate, Geyser-Spigot, PlaceholderAPI, ViaVersion, packetevents]
 commands:
