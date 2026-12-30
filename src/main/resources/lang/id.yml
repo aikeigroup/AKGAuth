@@ -121,6 +121,7 @@ authadmin:
     <gray>/authadmin logs <player>
     <gray>/authadmin alts <player|ip>
     <gray>/authadmin iphistory <player>
+    <gray>/authadmin update [download]
     <gray>/authadmin reload
 
 errors:

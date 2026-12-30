@@ -174,14 +174,14 @@ dialogs:
 #     freeze.title: '<red><bold>AKGAuth'
 #     freeze.subtitle: '<yellow>Silakan login atau register'
 #     freeze.login-prompt: '<yellow>Gunakan /login <password>'
-#     freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+#     freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm-password>'
 #     login.success: '<green>Login berhasil. Selamat datang, %player%!'
 # ------------------------------------------------------------
 messages:
   freeze.title: '<red><bold>AKGAuth'
   freeze.subtitle: '<yellow>Silakan login atau register'
   freeze.login-prompt: '<yellow>Gunakan /login <password>'
-  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm-password>'
 
 # ------------------------------------------------------------
 # webhook — notifikasi Discord (opsional)
