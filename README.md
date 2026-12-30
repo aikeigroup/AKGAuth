@@ -84,7 +84,7 @@ Semua teks bisa diubah lewat **`config.yml` → section `messages`** (format Min
 messages:
   freeze.title: '<red><bold>AKGAuth'
   freeze.login-prompt: '<yellow>Gunakan /login <password>'
-  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm>'
+  freeze.register-prompt: '<yellow>Gunakan /register <password> <confirm-password>'
   login.success: '<green>Login berhasil. Selamat datang, %player%!'
 ```
 
@@ -94,13 +94,14 @@ Path = path di `lang/<bahasa>.yml`. Setelah edit: `/authadmin reload` (tanpa res
 
 | Perintah | Fungsi |
 |---|---|
-| `/register <pass> <confirm-pass>` (alias `/reg`) | Daftar akun baru |
+| `/register <pass> <confirm-password>` (alias `/reg`) | Daftar akun baru |
 | `/login <pass> [2fa]` (alias `/l`) | Login |
 | `/logout` | Keluar dari akun & cabut semua sesi aktif |
 | `/changepassword <old> <new>` | Ganti password |
 | `/unregister <pass>` | Hapus akun sendiri (opsional) |
 | `/2fa enable\|disable\|verify <code>` | Kelola 2FA |
-| `/premium confirm` | Verifikasi ulang status premium |
+| `/premium <password> confirm` | Verifikasi & aktifkan status premium (cek password + Mojang) |
+| `/cracked <password>` | Nonaktifkan status premium sendiri |
 | `/authlink <java-user> <java-pass>` | Tautkan akun Bedrock (khusus Bedrock) |
 | `/sessions [revoke <ip>]` | Lihat/cabut sesi aktif |
 
@@ -117,6 +118,7 @@ Path = path di `lang/<bahasa>.yml`. Setelah edit: `/authadmin reload` (tanpa res
 /authadmin logs <player>
 /authadmin alts <player|ip>
 /authadmin iphistory <player>
+/authadmin update [download]
 /authadmin reload
 ```
 

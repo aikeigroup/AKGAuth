@@ -1,5 +1,13 @@
 # Changelog AKGAuth
 
+## v1.4.1 (2026-12-31) — Pengamanan `/premium`, Command `/cracked`, & Dokumentasi Lengkap
+
+### Keamanan & Perintah Pemain
+- **`/premium <password> confirm`**: Kini mewajibkan password akun sebelum mengaktifkan `is_premium = true` (dengan masking password otomatis di `PlayerListener`).
+- **Command Baru `/cracked <password>`**: Pemain dapat menonaktifkan status premium akunnya sendiri (`is_premium = false`) dengan verifikasi password.
+- **Kejelasan Prompt Register**: Mengubah placeholder `<confirm>` menjadi `<confirm-password>` di `config.yml` agar pemain tidak salah mengetik kata `confirm`.
+- **Dokumentasi Command Lengkap**: Memperbarui [COMMANDS.md](docs/COMMANDS.md) dan [README.md](README.md) untuk seluruh perintah pemain, admin, contoh penggunaan, dan permission.
+
 ## v1.4.0 (2026-12-30) — Login Premium Kriptografis (PacketEvents) & Sistem Auto-Update
 
 ### Login Premium Kriptografis (`premium-detection.mode: packet`)

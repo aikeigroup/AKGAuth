@@ -54,11 +54,13 @@ Mekanisme (sejak v1.1.1):
 - **Default `offline`** — tidak ada panggilan ke Mojang API saat join.
   Semua pemain wajib login/register. Ini menghilangkan masalah timeout
   ("HTTP connect timed out") dan false-positive.
-- `/premium confirm` mengecek nama ke Mojang API secara manual, hasilnya
-  disimpan permanen (`is_premium`) sebagai **label** — **tidak pernah
-  auto-login**. Cek nama bukan bukti kepemilikan akun.
-- Mode `packet` (verifikasi kriptografis via PacketEvents) **dinonaktifkan**
-  — handshake belum stabil dan bisa menggantung login.
+- `/premium <password> confirm` mengecek password akun & nama ke Mojang API,
+  lalu menyimpan `is_premium = true`. Untuk menonaktifkannya kembali, pemain
+  dapat memakai `/cracked <password>`.
+- **Mode `packet`** (verifikasi kriptografis via PacketEvents) kini **aktif dan
+  didukung** sejak v1.4.0: menjalankan handshake `ENCRYPTION_REQUEST` /
+  `ENCRYPTION_RESPONSE`, memasang enkripsi Netty, dan memverifikasi sesi ke
+  `sessionserver.mojang.com/session/minecraft/hasJoined` sebelum auto-login.
 
 ## Anti Brute-Force
 
