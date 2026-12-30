@@ -5,48 +5,84 @@ import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.util.crypto.SignatureData;
 import com.github.retrooper.packetevents.wrapper.login.client.WrapperLoginClientEncryptionResponse;
 import com.github.retrooper.packetevents.wrapper.login.client.WrapperLoginClientLoginStart;
+import com.github.retrooper.packetevents.wrapper.login.server.WrapperLoginServerDisconnect;
 import com.github.retrooper.packetevents.wrapper.login.server.WrapperLoginServerEncryptionRequest;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
 import net.aikeigroup.akgauth.AKGAuthPlugin;
+import net.aikeigroup.akgauth.auth.OfflineUUID;
+import net.aikeigroup.akgauth.database.PlayerDAO;
+import net.kyori.adventure.text.Component;
 
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.IvParameterSpec;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.security.KeyFactory;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
-import java.security.PrivateKey;
+import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
+import java.security.SecureRandom;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Deteksi premium kriptografis di server online-mode:false (PRD 5.1 & 12.9).
+ * Deteksi premium kriptografis di server online-mode:false (referensi FastLoginPlus).
  *
- * Alur:
- * 1. Client mengirim LOGIN_START -> kita balas ENCRYPTION_REQUEST palsu (seperti server online-mode).
- * 2. Client premium merespons ENCRYPTION_RESPONSE (shared secret terenkripsi + verify token).
- * 3. Kita dekripsi, hitung server-hash, verifikasi ke sessionserver.mojang.com.
- * 4. Hasil di-cache di PremiumDetection; join berikutnya memakai hasil ini untuk auto-login.
- *
- * Semua interaksi di-guard try/catch; jika gagal, plugin tetap berjalan (fallback trust mode).
+ * Alur per-channel:
+ * 1. Client mengirim LOGIN_START -> cek async apakah username berstatus premium di DB
+ *    (atau Mojang API jika auto-register-premium=true).
+ *    - Jika bukan premium: replay LOGIN_START secara silent agar alur offline/password berjalan normal.
+ *    - Jika premium: simpan LoginSession per-Channel, kirim ENCRYPTION_REQUEST dengan verifyToken acak.
+ * 2. Client premium membalas ENCRYPTION_RESPONSE -> cancel packet agar vanilla tidak memprosesnya ulang,
+ *    dekripsi SecretKey & verifikasi token, aktifkan enkripsi pada Netty Connection, lalu verifikasi
+ *    ke sessionserver.mojang.com/session/minecraft/hasJoined.
+ * 3. Jika Mojang mengonfirmasi (HTTP 200): simpan status verified satu-kali di PremiumDetection,
+ *    lalu replay LOGIN_START pada Netty event loop agar server melanjutkan join secara terenkripsi.
  */
 public class PacketEventsLoginListener extends PacketListenerAbstract {
+
+    private static final int VERIFY_TOKEN_BYTES = 4;
+    private static final int MOJANG_RETRIES = 3;
 
     private final AKGAuthPlugin plugin;
     private final PremiumDetection detection;
     private final HttpClient httpClient;
+    private final KeyPair keyPair;
+    private final SecureRandom random = new SecureRandom();
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final ConcurrentHashMap<Channel, LoginSession> sessions = new ConcurrentHashMap<>();
 
-    private PublicKey publicKey;
-    private PrivateKey privateKey;
-    private byte[] serverId;
-
-    private final ConcurrentHashMap<UUID, Boolean> pending = new ConcurrentHashMap<>();
+    private record LoginSession(
+            Channel channel,
+            ClientVersion clientVersion,
+            String username,
+            UUID clientUuid,
+            SignatureData signatureData,
+            byte[] verifyToken
+    ) {}
 
     public PacketEventsLoginListener(AKGAuthPlugin plugin, PremiumDetection detection) {
         super(PacketListenerPriority.LOWEST);
@@ -55,24 +91,24 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(plugin.getAkgauthConfig().getPremiumHttpTimeoutMs()))
                 .build();
+        this.keyPair = generateKeyPair();
+    }
+
+    private static KeyPair generateKeyPair() {
         try {
-            Class<?> mcClass = Class.forName("net.minecraft.server.MinecraftServer");
-            Object server = mcClass.getMethod("getServer").invoke(null);
-            Object keyPair = mcClass.getMethod("getServerKeyPair").invoke(server);
-            java.lang.reflect.Field pubField = keyPair.getClass().getDeclaredField("public");
-            pubField.setAccessible(true);
-            this.publicKey = (PublicKey) pubField.get(keyPair);
-            java.lang.reflect.Field privField = keyPair.getClass().getDeclaredField("private");
-            privField.setAccessible(true);
-            this.privateKey = (PrivateKey) privField.get(keyPair);
-        } catch (Throwable t) {
-            plugin.getLogger().warning("Tidak bisa mengakses kunci server Paper: " + t.getMessage());
+            KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
+            gen.initialize(1024);
+            return gen.generateKeyPair();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("RSA tidak tersedia di JVM", e);
         }
     }
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (!plugin.getAkgauthConfig().getPremiumMode().equals("packet")) return;
+        if (event.isCancelled()) return;
+        if (!"packet".equals(detection.getEffectiveMode())) return;
+
         if (event.getPacketType() == PacketType.Login.Client.LOGIN_START) {
             handleLoginStart(event);
         } else if (event.getPacketType() == PacketType.Login.Client.ENCRYPTION_RESPONSE) {
@@ -85,96 +121,265 @@ public class PacketEventsLoginListener extends PacketListenerAbstract {
             WrapperLoginClientLoginStart start = new WrapperLoginClientLoginStart(event);
             String username = start.getUsername();
             User user = event.getUser();
-            if (user == null) return;
+            if (user == null || username == null) return;
+            if (!(user.getChannel() instanceof Channel channel) || !channel.isActive()) return;
 
-            // Kirim ENCRYPTION_REQUEST palsu
-            WrapperLoginServerEncryptionRequest req = new WrapperLoginServerEncryptionRequest(
-                    serverId == null ? "" : new String(serverId),
-                    publicKey,
-                    new byte[4]);
-            user.sendPacket(req);
+            // Lewati username non-Java (mis. Bedrock dengan spasi atau prefix ".")
+            if (!username.matches("[A-Za-z0-9_]{1,16}")) return;
+
+            // Jangan ganggu jika channel ini sudah memiliki sesi aktif
+            if (sessions.containsKey(channel)) return;
+
+            UUID clientUuid = start.getPlayerUUID().orElse(null);
+            SignatureData signatureData = start.getSignatureData().orElse(null);
+            ClientVersion clientVersion = user.getClientVersion();
+
+            // Tahan LOGIN_START sementara pengecekan DB/Mojang berjalan async
             event.setCancelled(true);
 
-            // Simpan username utk korelasi saat ENCRYPTION_RESPONSE datang
-            pending.put(user.getUUID(), Boolean.TRUE);
+            CompletableFuture.runAsync(() -> {
+                if (!channel.isActive() || !plugin.isEnabled()) return;
+
+                boolean shouldVerify = shouldAttemptPremium(username, clientUuid);
+                if (!shouldVerify) {
+                    replayLoginStart(channel, clientVersion, username, signatureData, clientUuid);
+                    return;
+                }
+
+                byte[] token = new byte[VERIFY_TOKEN_BYTES];
+                random.nextBytes(token);
+
+                LoginSession session = new LoginSession(
+                        channel, clientVersion, username, clientUuid, signatureData, token);
+                if (sessions.putIfAbsent(channel, session) != null) {
+                    channel.close();
+                    return;
+                }
+                channel.closeFuture().addListener(f -> sessions.remove(channel));
+
+                WrapperLoginServerEncryptionRequest encReq = new WrapperLoginServerEncryptionRequest(
+                        "", keyPair.getPublic(), token, true);
+                PacketEvents.getAPI().getProtocolManager().sendPacketSilently(channel, encReq);
+            }, executor).exceptionally(t -> {
+                plugin.getLogger().warning("Gagal memproses LOGIN_START untuk " + username + ": " + t.getMessage());
+                replayLoginStart(channel, clientVersion, username, signatureData, clientUuid);
+                return null;
+            });
         } catch (Throwable t) {
-            plugin.getLogger().warning("Gagal memproses LOGIN_START (PacketEvents): " + t.getMessage());
+            plugin.getLogger().warning("Error pada handleLoginStart: " + t.getMessage());
         }
+    }
+
+    private boolean shouldAttemptPremium(String username, UUID clientUuid) {
+        // Lewati jika player Floodgate/Bedrock
+        if (clientUuid != null && plugin.getAkgauthConfig().isBedrockEnabled()) {
+            var fg = plugin.getFloodgateHook();
+            if (fg != null && fg.isAvailable() && fg.isFloodgatePlayer(clientUuid)) {
+                return false;
+            }
+        }
+        try {
+            Optional<PlayerDAO.PlayerRow> row = plugin.getAuthManager().getPlayerDAO().findByUsername(username);
+            if (row.isPresent()) {
+                return row.get().premium();
+            }
+        } catch (SQLException e) {
+            plugin.getLogger().warning("Gagal query DB saat pre-login packet untuk " + username + ": " + e.getMessage());
+            return false;
+        }
+        return plugin.getAkgauthConfig().isAutoRegisterPremium() && detection.isPremiumName(username);
     }
 
     private void handleEncryptionResponse(PacketReceiveEvent event) {
+        User user = event.getUser();
+        if (user == null || !(user.getChannel() instanceof Channel channel)) return;
+
+        LoginSession session = sessions.remove(channel);
+        if (session == null) return;
+
+        // Batalkan ENCRYPTION_RESPONSE asli agar vanilla tidak mencoba memprosesnya lagi
+        event.setCancelled(true);
+
         try {
             WrapperLoginClientEncryptionResponse resp = new WrapperLoginClientEncryptionResponse(event);
-            User user = event.getUser();
-            if (user == null) return;
-
-            byte[] sharedSecret = resp.getEncryptedSharedSecret();
-            if (sharedSecret == null || publicKey == null) {
-                detection.cacheResult(user.getUUID(), false);
-                return;
-            }
-            // getSecretKey(privateKey) dekripsi shared secret
-            javax.crypto.SecretKey secret = resp.getSecretKey(privateKey);
+            SecretKey secret = resp.getSecretKey(keyPair.getPrivate());
             if (secret == null) {
-                detection.cacheResult(user.getUUID(), false);
+                disconnect(channel, "Kunci enkripsi tidak valid.");
                 return;
             }
 
-            byte[] serverHash = hash(serverId, publicKey, secret.getEncoded());
-            String hashHex = hex(serverHash);
+            Optional<byte[]> encToken = resp.getEncryptedVerifyToken();
+            if (encToken.isPresent()) {
+                Cipher rsa = Cipher.getInstance(keyPair.getPrivate().getAlgorithm());
+                rsa.init(Cipher.DECRYPT_MODE, keyPair.getPrivate());
+                byte[] decryptedToken = rsa.doFinal(encToken.get());
+                if (!MessageDigest.isEqual(session.verifyToken(), decryptedToken)) {
+                    disconnect(channel, "Verify token tidak cocok.");
+                    return;
+                }
+            }
 
-            CompletableFuture.runAsync(() -> verifyWithMojang(user, hashHex))
+            // Aktifkan enkripsi di Netty/Connection sebelum verifikasi hasJoined
+            // (sama seperti FastLoginPlus VerifyResponseTask.installEncryption)
+            Boolean encrypted = channel.eventLoop().submit(() ->
+                    channel.isActive() && enableConnectionEncryption(channel, secret)).syncUninterruptibly().getNow();
+            if (!Boolean.TRUE.equals(encrypted)) {
+                disconnect(channel, "Gagal mengaktifkan enkripsi koneksi.");
+                return;
+            }
+
+            String serverHash = getServerIdHashString("", secret, keyPair.getPublic());
+            CompletableFuture.runAsync(() -> verifyWithMojang(session, serverHash), executor)
                     .exceptionally(t -> {
-                        detection.cacheResult(user.getUUID(), false);
+                        disconnect(channel, "Verifikasi sesi Mojang gagal.");
                         return null;
                     });
         } catch (Throwable t) {
-            plugin.getLogger().warning("Gagal memproses ENCRYPTION_RESPONSE (PacketEvents): " + t.getMessage());
-            User u = event.getUser();
-            if (u != null) detection.cacheResult(u.getUUID(), false);
+            plugin.getLogger().warning("Gagal memproses ENCRYPTION_RESPONSE untuk "
+                    + session.username() + ": " + t.getMessage());
+            disconnect(channel, "Autentikasi enkripsi gagal.");
         }
     }
 
-    private void verifyWithMojang(User user, String serverHash) {
+    private void verifyWithMojang(LoginSession session, String serverHash) {
+        Channel channel = session.channel();
+        String encodedName = URLEncoder.encode(session.username(), StandardCharsets.UTF_8);
+        String url = "https://sessionserver.mojang.com/session/minecraft/hasJoined?username="
+                + encodedName + "&serverId=" + serverHash;
+
+        for (int attempt = 1; attempt <= MOJANG_RETRIES; attempt++) {
+            if (!channel.isActive() || !plugin.isEnabled()) return;
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofMillis(plugin.getAkgauthConfig().getPremiumHttpTimeoutMs()))
+                        .GET()
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+
+                if (resp.statusCode() == 200 && resp.body() != null && !resp.body().isBlank()) {
+                    JsonObject json = new Gson().fromJson(resp.body(), JsonObject.class);
+                    String realName = (json != null && json.has("name"))
+                            ? json.get("name").getAsString() : session.username();
+                    if (!session.username().equalsIgnoreCase(realName)) {
+                        disconnect(channel, "Username sesi Mojang tidak cocok.");
+                        return;
+                    }
+                    UUID offlineUuid = OfflineUUID.fromName(realName);
+                    detection.cacheResult(offlineUuid, true);
+                    replayLoginStart(channel, session.clientVersion(), realName,
+                            session.signatureData(), offlineUuid);
+                    return;
+                }
+
+                // HTTP 204 = sesi ditolak oleh Mojang (bukan akun premium / sesi palsu)
+                disconnect(channel, "Sesi Mojang tidak valid. Pastikan kamu login dengan akun Minecraft resmi.");
+                return;
+            } catch (IOException e) {
+                if (attempt == MOJANG_RETRIES) {
+                    disconnect(channel, "Server autentikasi Mojang tidak dapat dihubungi.");
+                    return;
+                }
+                try {
+                    Thread.sleep(300L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            } catch (Exception e) {
+                disconnect(channel, "Gagal memverifikasi sesi Mojang.");
+                return;
+            }
+        }
+    }
+
+    private void replayLoginStart(Channel channel, ClientVersion version, String username,
+                                  SignatureData signatureData, UUID uuid) {
+        if (!channel.isActive()) return;
+        channel.eventLoop().execute(() -> {
+            if (!channel.isActive()) return;
+            WrapperLoginClientLoginStart replay = new WrapperLoginClientLoginStart(
+                    version, username, signatureData, uuid);
+            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, replay);
+        });
+    }
+
+    private void disconnect(Channel channel, String reason) {
+        if (!channel.isActive()) return;
+        channel.eventLoop().execute(() -> {
+            if (!channel.isActive()) return;
+            try {
+                WrapperLoginServerDisconnect pkt = new WrapperLoginServerDisconnect(Component.text(reason));
+                PacketEvents.getAPI().getProtocolManager().sendPacketSilently(channel, pkt);
+            } catch (Throwable ignored) {
+            } finally {
+                channel.close();
+            }
+        });
+    }
+
+    private boolean enableConnectionEncryption(Channel channel, SecretKey secretKey) {
         try {
-            String url = "https://sessionserver.mojang.com/session/minecraft/hasJoined?username="
-                    + user.getName() + "&serverId=" + serverHash;
-            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofMillis(plugin.getAkgauthConfig().getPremiumHttpTimeoutMs()))
-                    .GET().build();
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            boolean premium = resp.statusCode() == 200 && resp.body() != null && resp.body().contains("id");
-            detection.cacheResult(user.getUUID(), premium);
-        } catch (Exception e) {
-            detection.cacheResult(user.getUUID(), false);
+            ChannelHandler connection = channel.pipeline().get("packet_handler");
+            if (connection == null) return false;
+
+            Cipher decrypt = Cipher.getInstance("AES/CFB8/NoPadding");
+            decrypt.init(Cipher.DECRYPT_MODE, secretKey, new IvParameterSpec(secretKey.getEncoded()));
+            Cipher encrypt = Cipher.getInstance("AES/CFB8/NoPadding");
+            encrypt.init(Cipher.ENCRYPT_MODE, secretKey, new IvParameterSpec(secretKey.getEncoded()));
+
+            Class<?> connClass = connection.getClass();
+            Method cipherMethod = findMethod(connClass, Cipher.class, Cipher.class);
+            if (cipherMethod != null) {
+                cipherMethod.setAccessible(true);
+                cipherMethod.invoke(connection, decrypt, encrypt);
+                return true;
+            }
+            Method keyMethod = findMethod(connClass, SecretKey.class);
+            if (keyMethod != null) {
+                keyMethod.setAccessible(true);
+                keyMethod.invoke(connection, secretKey);
+                return true;
+            }
+            plugin.getLogger().warning("Tidak menemukan metode enkripsi pada Connection: " + connClass.getName());
+            return false;
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Gagal memasang enkripsi Netty: " + t.getMessage());
+            return false;
         }
     }
 
-    private byte[] hash(byte[] serverId, PublicKey key, byte[] secret) {
+    private static Method findMethod(Class<?> type, Class<?>... params) {
+        for (Class<?> cur = type; cur != null; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (java.util.Arrays.equals(m.getParameterTypes(), params)) {
+                    return m;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Hitung serverId hash format two's-complement SHA-1 hex sesuai protokol Mojang.
+     */
+    public static String getServerIdHashString(String serverId, SecretKey sharedSecret, PublicKey publicKey) {
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-1");
-            md.update(serverId == null ? new byte[0] : serverId);
-            md.update(secret);
-            md.update(key.getEncoded());
-            return md.digest();
-        } catch (Exception e) {
-            return new byte[0];
+            MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+            sha1.update(serverId.getBytes(StandardCharsets.ISO_8859_1));
+            sha1.update(sharedSecret.getEncoded());
+            sha1.update(publicKey.getEncoded());
+            return new BigInteger(sha1.digest()).toString(16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 tidak tersedia", e);
         }
-    }
-
-    private String hex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
-        }
-        return sb.toString();
     }
 
     public void shutdown() {
+        sessions.clear();
+        executor.shutdownNow();
         try {
             PacketEvents.getAPI().getEventManager().unregisterListener(this);
         } catch (Throwable ignored) {
         }
-        pending.clear();
     }
 }

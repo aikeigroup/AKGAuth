@@ -98,6 +98,12 @@ authadmin:
     header: '<gold>Linked alt accounts for <yellow>%player% <gray>(%count% accounts):'
     entry: '<gray>- <yellow>%username% <gray>(IP: %ip%, Last seen: %last_seen%)'
     empty: '<gray>No linked alt accounts found for %player%.'
+  update:
+    available: '<gold>AKGAuth update available: <green>v%latest% <gray>(current: v%current%). <yellow>Download: %url%'
+    up-to-date: '<green>AKGAuth is up to date (v%current%).'
+    downloading: '<yellow>Downloading AKGAuth v%latest% to plugins/update/...'
+    downloaded: '<green>AKGAuth v%latest% downloaded to plugins/update/! Restart the server to apply.'
+    failed: '<red>Failed to check/download update: %error%'
   iphistory:
     header: '<gold>Permanent IP history for <yellow>%player% <gray>(%count% IPs):'
     entry: '<gray>- <aqua>%ip% <gray>(Logins: %count%x, First: %first%, Last: %last%)'

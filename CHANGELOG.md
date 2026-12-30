@@ -1,5 +1,23 @@
 # Changelog AKGAuth
 
+## v1.4.0 (2026-12-30) — Login Premium Kriptografis (PacketEvents) & Sistem Auto-Update
+
+### Login Premium Kriptografis (`premium-detection.mode: packet`)
+- **Inisialisasi PacketEvents Ter-shade**: `AKGAuthPlugin` kini memuat & menginisialisasi PacketEvents (`SpigotPacketEventsBuilder`) di `onLoad`/`onEnable`/`onDisable`.
+- **Handshake Enkripsi Penuh (`PacketEventsLoginListener`)**:
+  - Mengikuti pola per-channel dari [FastLoginPlus](https://github.com/Hayston1001/FastLoginPlus):
+    - Menahan `LOGIN_START` sementara pengecekan database (`is_premium`) atau Mojang API (`auto-register-premium`) berjalan async.
+    - Hanya memicu `ENCRYPTION_REQUEST` untuk akun yang benar-benar premium (pemain cracked tidak terganggu).
+    - Mendekripsi `SecretKey`, memverifikasi token, mengaktifkan enkripsi cipher pada Netty `Connection`, memverifikasi ke `sessionserver.mojang.com/session/minecraft/hasJoined` (dengan retry), dan me-*replay* `LOGIN_START` secara silent pada Netty event loop.
+  - Status terverifikasi bersifat **satu-kali** (`consumeVerifiedPremium`) per koneksi dan langsung melakukan auto-login di `PlayerListener.onJoin`.
+
+### Sistem Auto-Update (`auto-update` + `/authadmin update`)
+- **Pengecekan GitHub Releases (`UpdateChecker`)**:
+  - Cek versi terbaru dari `https://api.github.com/repos/aikeigroup/AKGAuth/releases/latest` saat startup dan secara berkala (`check-interval-hours`).
+  - Notifikasi otomatis ke console dan admin (`akgauth.admin`) saat join (`notify-admins`).
+  - Opsional `auto-download: true` untuk mengunduh JAR terbaru secara atomik ke `plugins/update/`.
+  - Perintah baru `/authadmin update [download]` untuk cek & unduh pembaruan secara manual.
+
 ## v1.3.1 (2026-09-04) — Audit Keamanan: Hapus Bypass Permission, Proteksi Pembajakan 1-IP, Pelacakan IP & Alt Permanen
 
 ### Pembersihan Celah Bypass Permission

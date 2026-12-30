@@ -50,37 +50,51 @@ public class PremiumDetection {
 
     public void tryInit() {
         try {
-            Class.forName("io.github.retrooper.packetevents.event.simple.PacketLoginReceiveEvent");
-            Class.forName("io.github.retrooper.packetevents.util.netty.channel.ChannelHelper");
-            packetEventsActive = true;
-            plugin.getLogger().info("PacketEvents terdeteksi — mode deteksi premium kriptografis siap.");
+            Class.forName("io.github.retrooper.packetevents.event.PacketListenerAbstract");
+            Class.forName("com.github.retrooper.packetevents.PacketEvents");
+            packetEventsActive = com.github.retrooper.packetevents.PacketEvents.getAPI() != null
+                    && com.github.retrooper.packetevents.PacketEvents.getAPI().isInitialized();
+            if (packetEventsActive) {
+                plugin.getLogger().info("PacketEvents siap — mode deteksi premium kriptografis tersedia.");
+            } else {
+                plugin.getLogger().info("PacketEvents belum terinisialisasi — memakai mode non-packet.");
+            }
         } catch (Throwable t) {
             packetEventsActive = false;
-            plugin.getLogger().info("PacketEvents tidak terdeteksi — memakai mode Trust-on-First-Use untuk deteksi premium.");
+            plugin.getLogger().info("PacketEvents tidak terdeteksi — memakai mode non-packet untuk deteksi premium.");
         }
     }
 
     /**
-     * Daftarkan listener packet.
-     *
-     * PENTING (keamanan): implementasi handshake ENCRYPTION_REQUEST saat ini BELUM
-     * lengkap — membatalkan LOGIN_START tanpa melanjutkan alur login akan
-     * menggantung koneksi client. Karena itu mode packet TIDAK didaftarkan sama
-     * sekali; mode efektif selalu trust. Kelas PacketEventsLoginListener dibiarkan
-     * ada untuk pengembangan, tapi tidak pernah diregistrasi di runtime.
+     * Daftarkan listener packet jika mode config adalah "packet" dan PacketEvents aktif.
      */
     public void registerPacketListener() {
-        if (!packetEventsActive) {
-            plugin.getLogger().info("PacketEvents terdeteksi, tapi mode packet dinonaktifkan: "
-                    + "handshake premium kriptografis belum stabil dan bisa menggantung login. "
-                    + "Gunakan mode trust (default).");
+        if (packetListenerRegistered) return;
+        if (!getEffectiveMode().equals("packet")) {
+            packetListenerRegistered = false;
+            return;
         }
-        packetListenerRegistered = false;
+        try {
+            loginListener = new PacketEventsLoginListener(plugin, this);
+            com.github.retrooper.packetevents.PacketEvents.getAPI().getEventManager().registerListener(loginListener);
+            packetListenerRegistered = true;
+            plugin.getLogger().info("Mode premium 'packet' aktif — verifikasi kriptografis Mojang berjalan.");
+        } catch (Throwable t) {
+            packetListenerRegistered = false;
+            plugin.getLogger().warning("Gagal mendaftarkan PacketEventsLoginListener: " + t.getMessage());
+        }
     }
 
     public void reload() {
         nameCache.clear();
         verifiedCache.clear();
+        if (getEffectiveMode().equals("packet") && !packetListenerRegistered) {
+            registerPacketListener();
+        } else if (!getEffectiveMode().equals("packet") && packetListenerRegistered && loginListener != null) {
+            loginListener.shutdown();
+            loginListener = null;
+            packetListenerRegistered = false;
+        }
     }
 
     public void shutdown() {
@@ -99,24 +113,21 @@ public class PremiumDetection {
 
     public String getEffectiveMode() {
         String mode = plugin.getAkgauthConfig().getPremiumMode();
-        // Mode packet TIDAK PERNAH efektif (handshake belum stabil / menggantung login).
-        // Mode trust (auto-detect via Mojang API saat join) TIDAK dipakai sebagai
-        // dasar auto-login — bisa timeout/gagal dan berisiko. Default: offline
-        // (semua pemain wajib login/register; premium hanya via /premium confirm).
         if (mode.equals("packet")) {
+            if (packetEventsActive) {
+                return "packet";
+            }
             if (!packetModeWarned) {
                 packetModeWarned = true;
-                plugin.getLogger().warning("premium-detection.mode 'packet' dinonaktifkan (handshake belum stabil). "
-                        + "Memakai 'offline'.");
+                plugin.getLogger().warning("premium-detection.mode 'packet' memerlukan PacketEvents aktif. "
+                        + "Fallback ke 'offline'.");
             }
             return "offline";
         }
         if (mode.equals("trust")) {
-            // trust masih diizinkan untuk LABEL status premium, tapi TIDAK pernah
-            // auto-login (lihat PlayerListener). Fail-closed: error -> bukan premium.
             return "trust";
         }
-        return "offline"; // offline | apa pun yang tidak dikenal -> offline (aman)
+        return "offline";
     }
 
     /**
@@ -155,10 +166,21 @@ public class PremiumDetection {
     }
 
     public void cacheResult(UUID uuid, boolean premium) {
-        verifiedCache.put(uuid, premium);
+        if (uuid != null) {
+            verifiedCache.put(uuid, premium);
+        }
     }
 
     public Boolean getCachedResult(UUID uuid) {
-        return verifiedCache.get(uuid);
+        return uuid == null ? null : verifiedCache.get(uuid);
+    }
+
+    /**
+     * Konsumsi status verifikasi kriptografis satu-kali untuk UUID ini.
+     * Menghapus entri agar tidak pernah diwariskan ke koneksi berikutnya.
+     */
+    public boolean consumeVerifiedPremium(UUID uuid) {
+        if (uuid == null) return false;
+        return Boolean.TRUE.equals(verifiedCache.remove(uuid));
     }
 }

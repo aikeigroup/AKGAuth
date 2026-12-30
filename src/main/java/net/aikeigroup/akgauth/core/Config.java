@@ -151,6 +151,10 @@ public class Config {
         return c.getInt("premium-detection.http-timeout-ms", 4000);
     }
 
+    public boolean isAutoRegisterPremium() {
+        return c.getBoolean("premium-detection.auto-register-premium", false);
+    }
+
     // --- Sessions ---
     public boolean isSessionsEnabled() {
         return c.getBoolean("sessions.enabled", true);
@@ -229,6 +233,27 @@ public class Config {
 
     public String getWebhookUrl() {
         return c.getString("webhook.url", "");
+    }
+
+    // --- Auto-Update ---
+    public boolean isAutoUpdateEnabled() {
+        return c.getBoolean("auto-update.enabled", true);
+    }
+
+    public boolean isAutoUpdateDownload() {
+        return c.getBoolean("auto-update.auto-download", false);
+    }
+
+    public boolean isAutoUpdateNotifyAdmins() {
+        return c.getBoolean("auto-update.notify-admins", true);
+    }
+
+    public int getAutoUpdateCheckIntervalHours() {
+        return c.getInt("auto-update.check-interval-hours", 12);
+    }
+
+    public String getAutoUpdateGithubRepo() {
+        return c.getString("auto-update.github-repo", "aikeigroup/AKGAuth");
     }
 
     // --- Generic helpers (untuk ekstensi dari plugin lain / nilai tambahan) ---

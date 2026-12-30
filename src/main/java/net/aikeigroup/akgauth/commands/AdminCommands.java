@@ -72,6 +72,7 @@ public class AdminCommands implements CommandExecutor, TabCompleter {
             case "logs" -> logs(sender, args);
             case "alts" -> alts(sender, args);
             case "iphistory" -> iphistory(sender, args);
+            case "update" -> update(sender, args);
             case "reload" -> reload(sender);
             default -> {
                 plugin.getLang().sendRaw(sender, "authadmin.help");
@@ -395,6 +396,12 @@ public class AdminCommands implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean update(CommandSender sender, String[] args) {
+        boolean download = args.length >= 2 && args[1].equalsIgnoreCase("download");
+        plugin.getUpdateChecker().checkAsync(sender, download);
+        return true;
+    }
+
     private boolean reload(CommandSender sender) {
         plugin.reloadAll();
         plugin.getLang().send(sender, "authadmin.reload");
@@ -406,7 +413,10 @@ public class AdminCommands implements CommandExecutor, TabCompleter {
                                       @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
             return List.of("forcelogin", "logout", "logoutall", "unregister", "resetpassword",
-                    "setpremium", "migrate", "logs", "alts", "iphistory", "reload");
+                    "setpremium", "migrate", "logs", "alts", "iphistory", "update", "reload");
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("update")) {
+            return List.of("download");
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("migrate"))) {
             return List.of("AuthMe", "nLogin", "JPremium", "LibrePremium");

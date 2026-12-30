@@ -46,6 +46,21 @@ public final class AKGAuthPlugin extends JavaPlugin {
     private net.aikeigroup.akgauth.commands.AdminCommands adminCommands;
     private net.aikeigroup.akgauth.dashboard.DashboardServer dashboard;
     private net.aikeigroup.akgauth.listeners.PlayerListener playerListener;
+    private net.aikeigroup.akgauth.core.UpdateChecker updateChecker;
+    private boolean packetEventsLoaded = false;
+
+    @Override
+    public void onLoad() {
+        try {
+            com.github.retrooper.packetevents.PacketEvents.setAPI(
+                    io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder.build(this));
+            com.github.retrooper.packetevents.PacketEvents.getAPI().load();
+            packetEventsLoaded = true;
+        } catch (Throwable t) {
+            packetEventsLoaded = false;
+            getLogger().warning("PacketEvents gagal dimuat saat onLoad: " + t.getMessage());
+        }
+    }
 
     @Override
     public void onEnable() {
@@ -95,8 +110,17 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
             floodgateHook = new net.aikeigroup.akgauth.integration.floodgate.FloodgateHook(this);
 
+            if (packetEventsLoaded) {
+                try {
+                    com.github.retrooper.packetevents.PacketEvents.getAPI().init();
+                } catch (Throwable t) {
+                    getLogger().warning("PacketEvents gagal init: " + t.getMessage());
+                }
+            }
+
             premiumDetection = new PremiumDetection(this);
             premiumDetection.tryInit();
+            premiumDetection.registerPacketListener();
 
             // 7. UI
             uiManager = new UIManager(this);
@@ -135,8 +159,10 @@ public final class AKGAuthPlugin extends JavaPlugin {
             playerListener = new net.aikeigroup.akgauth.listeners.PlayerListener(this);
             getServer().getPluginManager().registerEvents(playerListener, this);
 
-            // 10. Periodic cleanup
+            // 10. Periodic cleanup & Auto-Update check
             startCleanupTask();
+            updateChecker = new net.aikeigroup.akgauth.core.UpdateChecker(this);
+            updateChecker.start();
 
             getLogger().info("AKGAuth siap dalam " + (System.currentTimeMillis() - start) + " ms. " +
                     "Premium mode: " + config.getPremiumMode() + ", DB: " + config.getDatabaseType() +
@@ -209,6 +235,14 @@ public final class AKGAuthPlugin extends JavaPlugin {
         if (freezeManager != null) freezeManager.clearAll();
         if (database != null) database.shutdown();
         if (premiumDetection != null) premiumDetection.shutdown();
+        if (packetEventsLoaded) {
+            try {
+                if (com.github.retrooper.packetevents.PacketEvents.getAPI().isInitialized()) {
+                    com.github.retrooper.packetevents.PacketEvents.getAPI().terminate();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         if (dashboard != null) dashboard.stop();
     }
 
@@ -305,5 +339,9 @@ public final class AKGAuthPlugin extends JavaPlugin {
 
     public File getLangFolder() {
         return new File(getDataFolder(), "lang");
+    }
+
+    public net.aikeigroup.akgauth.core.UpdateChecker getUpdateChecker() {
+        return updateChecker;
     }
 }

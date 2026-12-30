@@ -140,8 +140,55 @@ public class PlayerListener implements Listener {
                 }
             });
             plugin.getLogger().info(player.getName() + " = pemain Bedrock (Floodgate) — auto-auth, tidak wajib login.");
+            notifyAdminUpdate(player);
             return;
         }
+
+        // Mode packet: auto-login jika lolos verifikasi kriptografis Mojang pada koneksi ini
+        if (!isBedrock
+                && "packet".equals(plugin.getPremiumDetection().getEffectiveMode())
+                && plugin.getPremiumDetection().consumeVerifiedPremium(uuid)) {
+            am.markAuthenticated(uuid);
+            am.setPremiumStatus(uuid, true);
+            am.setRegisteredCached(uuid, true);
+            String ip = ipOf(player);
+
+            plugin.getLang().send(player, "login.premium-auto", "player", player.getName());
+            plugin.getServer().getPluginManager().callEvent(
+                    new net.aikeigroup.akgauth.api.events.PlayerAuthenticatedEvent(player, true));
+
+            var lp = plugin.getLuckPermsHook();
+            if (lp != null && lp.isActive()) {
+                String premiumGroup = plugin.getAkgauthConfig().getLuckPermsPremiumGroup();
+                if (!premiumGroup.isEmpty()) {
+                    lp.setPrimaryGroup(uuid, premiumGroup);
+                }
+            }
+
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                try {
+                    long now = System.currentTimeMillis();
+                    var existing = am.getPlayerDAO().findByUuid(uuid);
+                    if (existing.isEmpty()) {
+                        am.getPlayerDAO().insert(new PlayerDAO.PlayerRow(
+                                uuid, player.getName(), null, true, now, now, now));
+                    } else {
+                        if (!existing.get().premium()) {
+                            am.getPlayerDAO().setPremium(uuid, true, now);
+                        }
+                        am.getPlayerDAO().touchLogin(uuid, player.getName(), now);
+                    }
+                    am.getLogDAO().insert(uuid, player.getName(), ip, now, "SUCCESS", "premium-auto");
+                    am.getIpHistoryDAO().recordLogin(uuid, player.getName(), ip);
+                } catch (SQLException ignored) {
+                }
+            });
+            plugin.getLogger().info(player.getName() + " = akun premium terverifikasi (packet) — auto-login.");
+            notifyAdminUpdate(player);
+            return;
+        }
+
+        notifyAdminUpdate(player);
 
         // KEAMANAN (fail-closed): pemain LANGSUNG di-freeze DAN dialog/UI
         // auth LANGSUNG ditampilkan di sini (instan, tidak menunggu async) —
@@ -159,6 +206,23 @@ public class PlayerListener implements Listener {
                 new net.aikeigroup.akgauth.api.events.PlayerPreAuthEvent(player));
 
         scheduleTimeoutKick(player);
+    }
+
+    private void notifyAdminUpdate(Player player) {
+        var uc = plugin.getUpdateChecker();
+        if (uc == null || !plugin.getAkgauthConfig().isAutoUpdateNotifyAdmins()) return;
+        if (!player.hasPermission("akgauth.admin") || !uc.isUpdateAvailable()) return;
+
+        var info = uc.getLatestUpdate();
+        if (info == null) return;
+        if (uc.isDownloaded()) {
+            plugin.getLang().send(player, "authadmin.update.downloaded", "latest", info.latestVersion());
+        } else {
+            plugin.getLang().send(player, "authadmin.update.available",
+                    "latest", info.latestVersion(),
+                    "current", plugin.getPluginMeta().getVersion(),
+                    "url", info.releaseUrl());
+        }
     }
 
     // ---------- Freeze ----------

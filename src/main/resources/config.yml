@@ -67,16 +67,22 @@ security:
 
 # ------------------------------------------------------------
 # premium-detection
-#   mode: offline -> DEFAULT & DIREKOMENDASIKAN. Tidak ada auto-detect otomatis.
+#   mode: offline -> DEFAULT & DIREKOMENDASIKAN untuk server cracked/umum.
 #                    Semua pemain wajib login/register. Status premium hanya
-#                    label dari /premium confirm (disimpan permanen) dan TIDAK
-#                    pernah auto-login. Anti timeout/false-positive.
+#                    label dari /premium confirm.
 #   mode: trust   -> cek nama via Mojang API saat /premium confirm (label saja,
-#                    TIDAK auto-login). Auto-detect saat join TIDAK dipakai.
-#   CATATAN: mode "packet" (kriptografis) DINONAKTIFKAN (handshake belum stabil).
+#                    TIDAK auto-login).
+#   mode: packet  -> verifikasi kriptografis penuh via PacketEvents (handshake
+#                    ENCRYPTION_REQUEST/RESPONSE + sessionserver.mojang.com).
+#                    Pemain yang terverifikasi premium (via /premium confirm
+#                    atau auto-register-premium) langsung auto-login aman!
 # ------------------------------------------------------------
 premium-detection:
   mode: offline
+  # jika true (khusus mode packet), pemain baru dengan username premium Mojang
+  # otomatis diverifikasi & didaftarkan sebagai akun premium saat join pertama.
+  # Jika false (aman), hanya pemain yang sudah /premium confirm yang auto-login.
+  auto-register-premium: false
   # cache hasil deteksi (menit)
   cache-minutes: 1440
   # timeout (ms) panggilan ke Mojang API / sessionserver
@@ -194,3 +200,17 @@ dashboard:
   enabled: false
   port: 8234
   token: ''
+
+# ------------------------------------------------------------
+# auto-update — cek & unduh pembaruan otomatis dari GitHub Releases
+# ------------------------------------------------------------
+auto-update:
+  enabled: true
+  # otomatis unduh JAR terbaru ke folder plugins/update/ (berlaku saat restart)
+  auto-download: false
+  # beritahu admin (permission akgauth.admin) saat join jika ada versi baru
+  notify-admins: true
+  # interval cek berkala (jam); 0 = hanya saat startup
+  check-interval-hours: 12
+  # repository GitHub (owner/repo)
+  github-repo: aikeigroup/AKGAuth

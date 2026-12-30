@@ -98,6 +98,12 @@ authadmin:
     header: '<gold>Akun alt terhubung untuk <yellow>%player% <gray>(%count% akun):'
     entry: '<gray>- <yellow>%username% <gray>(IP: %ip%, Terakhir: %last_seen%)'
     empty: '<gray>Tidak ada akun alt yang terhubung untuk %player%.'
+  update:
+    available: '<gold>Pembaruan AKGAuth tersedia: <green>v%latest% <gray>(saat ini: v%current%). <yellow>Unduh: %url%'
+    up-to-date: '<green>AKGAuth sudah versi terbaru (v%current%).'
+    downloading: '<yellow>Mengunduh pembaruan AKGAuth v%latest% ke plugins/update/...'
+    downloaded: '<green>AKGAuth v%latest% berhasil diunduh ke plugins/update/! Restart server untuk menerapkan.'
+    failed: '<red>Gagal memeriksa/mengunduh pembaruan: %error%'
   iphistory:
     header: '<gold>Riwayat IP permanen untuk <yellow>%player% <gray>(%count% IP):'
     entry: '<gray>- <aqua>%ip% <gray>(Total login: %count%x, Awal: %first%, Terakhir: %last%)'
